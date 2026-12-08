@@ -15,7 +15,7 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Antworten, Reaktionen, Bearbeiten, „Für alle löschen“
 - Haken für gesendet und gelesen, „schreibt …“, online / zuletzt online
 - Online-Status und Lesebestätigungen abschaltbar
-- Aktivität („Am Essen“, „Schlafe“ …) mit Vorschlägen oder eigenem Text, sichtbar in der Lobby über der Chatliste
+- Aktivität („Am Essen“, „Schlafe“ …) mit Vorschlägen oder eigenem Text, sichtbar in der Lobby über der Chatliste, auf Wunsch mit Ablaufzeit
 - Vollständige Emoji-Auswahl mit Suche und Hauttönen, für Nachrichten, Reaktionen und Aktivität
 - Profilbild und Name, Gruppenbild, Mitglieder hinzufügen und entfernen
 - Blockieren, Chat löschen, Gruppe verlassen

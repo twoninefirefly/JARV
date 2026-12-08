@@ -1,18 +1,28 @@
 // "What I'm doing right now": the editor, and the lobby strip that shows
 // everyone's activity at the top of the chat list.
 import { useState } from 'react';
-import { ACTIVITY_MAX, ACTIVITY_PRESETS, activityOf, chatRooms, isOnline, me, mx, openDirectChat, setActivity, useApp } from '../mx';
+import { ACTIVITY_MAX, clock, ACTIVITY_PRESETS, activityOf, chatRooms, isOnline, me, mx, openDirectChat, setActivity, useApp } from '../mx';
 import { Avatar, Icon, Sheet } from './bits';
 import { EmojiPicker } from './Emoji';
 import { openChat } from './App';
+
+/** How long an activity stays: label and the time it ends (0 = until changed). */
+const DURATIONS: [string, () => number][] = [
+  ['Bis ich es ändere', () => 0],
+  ['30 Min', () => Date.now() + 30 * 60_000],
+  ['1 Std', () => Date.now() + 60 * 60_000],
+  ['4 Std', () => Date.now() + 4 * 60 * 60_000],
+  ['Heute', () => new Date().setHours(24, 0, 0, 0)],
+];
 
 export function ActivityEditor({ onClose }: { onClose: () => void }) {
   const current = activityOf(me());
   const [emoji, setEmoji] = useState(current?.emoji || '💬');
   const [text, setText] = useState(current?.text ?? '');
   const [picking, setPicking] = useState(false);
+  const [length, setLength] = useState(0);
   const save = (e: string, t: string) => {
-    void setActivity(t.trim() ? e : '', t);
+    void setActivity(t.trim() ? e : '', t, DURATIONS[length][1]());
     onClose();
   };
 
@@ -36,6 +46,12 @@ export function ActivityEditor({ onClose }: { onClose: () => void }) {
         </div>
       ) : (
         <>
+          <h4 className="group-title">Dauer</h4>
+          <div className="chips" role="radiogroup" aria-label="Dauer">
+            {DURATIONS.map(([label], i) => (
+              <button key={label} role="radio" aria-checked={i === length} className={i === length ? 'chip on' : 'chip'} onClick={() => setLength(i)}>{label}</button>
+            ))}
+          </div>
           <h4 className="group-title">Vorschläge</h4>
           <div className="group">
             {ACTIVITY_PRESETS.map(([e, t]) => (
@@ -50,6 +66,7 @@ export function ActivityEditor({ onClose }: { onClose: () => void }) {
               <button className="row danger" onClick={() => save('', '')}><span className="row-title">Aktivität entfernen</span></button>
             </div>
           )}
+          {current?.until ? <p className="hint">Deine Aktivität endet um {clock(current.until)} Uhr von selbst.</p> : null}
           <p className="hint">Alle Mitglieder, mit denen du einen Chat hast, sehen deine Aktivität.</p>
         </>
       )}

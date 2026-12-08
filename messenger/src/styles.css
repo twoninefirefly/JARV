@@ -439,6 +439,7 @@ html.covered #root { visibility: hidden; }
 .fields-row input:last-child { border-bottom: 0; }
 .fields-row input::placeholder { color: var(--label3); }
 .fields-row input:focus-visible { outline: none; background: var(--fill); }
+.chip.on { background: var(--accent); color: #fff; }
 .chips-row { flex-wrap: wrap; gap: 6px; }
 .sheet-body > .lead { padding: 4px 24px 8px; }
 

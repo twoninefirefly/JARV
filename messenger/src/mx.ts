@@ -42,7 +42,7 @@ export type Settings = {
   showOnline: boolean;
   /** Others may see that I have read their messages. */
   readReceipts: boolean;
-  /** What I am doing right now, e.g. "🍽️ Am Essen". Empty when unset. */
+  /** What I am doing right now, e.g. "🍽️ Am Essen". Empty when unset. May end in an invisible expiry mark, see activityOf. */
   activity: string;
 };
 
@@ -287,6 +287,7 @@ function installGuards(): void {
   // Left open and untouched: lock as well, but never sooner than five minutes.
   window.setInterval(() => {
     if (armed() && !document.hidden && Date.now() - lastInput >= Math.max(limit(), 300_000)) lockNow();
+    expireActivities();
   }, 15_000);
 }
 
@@ -514,7 +515,7 @@ function loadSettings(fresh?: Record<string, any> | null): void {
   app.settings = {
     showOnline: remote.showOnline ?? local.showOnline,
     readReceipts: remote.readReceipts ?? local.readReceipts,
-    activity: String(remote.activity ?? local.activity ?? '').slice(0, ACTIVITY_MAX),
+    activity: String(remote.activity ?? local.activity ?? '').slice(0, ACTIVITY_MAX + EXPIRY_ROOM),
   };
   bump();
 }
@@ -591,18 +592,49 @@ function statusText(userId: string): string {
   return typeof text === 'string' ? text : '';
 }
 
-/** A person's activity split into its leading emoji and the text. Unlike the online status, it is always shown. */
-export function activityOf(userId: string): { emoji: string; text: string } | null {
-  const raw = (userId === me() ? app.settings.activity : statusText(userId)).trim().slice(0, ACTIVITY_MAX);
-  if (!raw) return null;
-  const first = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(raw)][0]?.segment ?? '';
-  const isEmoji = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(first);
-  return isEmoji ? { emoji: first, text: raw.slice(first.length).trim() } : { emoji: '', text: raw };
+/**
+ * An activity can carry an end time: an invisible separator followed by the
+ * time in base 36, at the end of the text. Every app hides the activity once
+ * that time has passed, so it also disappears while its owner is away.
+ */
+const EXPIRY_MARK = '\u2063';
+const EXPIRY_ROOM = 12;
+
+function splitExpiry(raw: string): { text: string; until: number } {
+  const at = raw.lastIndexOf(EXPIRY_MARK);
+  if (at < 0) return { text: raw, until: 0 };
+  return { text: raw.slice(0, at), until: parseInt(raw.slice(at + 1), 36) || 0 };
 }
 
-export function setActivity(emoji: string, text: string): Promise<void> {
+/** A person's activity split into its leading emoji and the text. Unlike the online status, it is always shown. */
+export function activityOf(userId: string): { emoji: string; text: string; until: number } | null {
+  const { text, until } = splitExpiry(userId === me() ? app.settings.activity : statusText(userId));
+  const raw = text.trim().slice(0, ACTIVITY_MAX);
+  if (!raw || (until && until <= Date.now())) return null;
+  const first = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(raw)][0]?.segment ?? '';
+  const isEmoji = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(first);
+  return isEmoji ? { emoji: first, text: raw.slice(first.length).trim(), until } : { emoji: '', text: raw, until };
+}
+
+/** `until` is the time the activity ends by itself, 0 for "until I change it". */
+export function setActivity(emoji: string, text: string, until = 0): Promise<void> {
   const value = `${emoji} ${text.trim()}`.trim().slice(0, ACTIVITY_MAX);
-  return saveSettings({ activity: value });
+  return saveSettings({ activity: value && until ? value + EXPIRY_MARK + Math.round(until).toString(36) : value });
+}
+
+/** Runs every few seconds: removes my own activity once it has ended and redraws when someone else's has. */
+let lastExpiryCheck = Date.now();
+function expireActivities(): void {
+  if (app.phase !== 'ready' || !app.client) return;
+  const now = Date.now();
+  const mine = splitExpiry(app.settings.activity).until;
+  if (mine && mine <= now) void saveSettings({ activity: '' }).catch(() => {});
+  const ended = app.client.getUsers().some((u) => {
+    const until = splitExpiry(statusText(u.userId)).until;
+    return until > lastExpiryCheck && until <= now;
+  });
+  lastExpiryCheck = now;
+  if (ended) bump();
 }
 
 // ---- rooms -----------------------------------------------------------------

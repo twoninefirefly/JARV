@@ -1,14 +1,14 @@
 // How the app presents itself on the home screen and in the browser tab.
 // A neutral name and symbol keep it from reading as a messenger at a glance.
 export const SKINS = [
-  { id: 'kreis', name: 'Kreis', tagline: 'Privat. Verschlüsselt. Nur auf Einladung.' },
+  { id: 'kimbo', name: 'Kimbo', tagline: 'Privat. Verschlüsselt. Nur auf Einladung.' },
   { id: 'notizen', name: 'Notizen', tagline: 'Bitte anmelden' },
   { id: 'kalender', name: 'Kalender', tagline: 'Bitte anmelden' },
   { id: 'wetter', name: 'Wetter', tagline: 'Bitte anmelden' },
 ] as const;
 
 export type Skin = (typeof SKINS)[number];
-const KEY = 'kreis.skin';
+const KEY = 'kimbo.skin';
 
 export function currentSkin(): Skin {
   const id = localStorage.getItem(KEY);

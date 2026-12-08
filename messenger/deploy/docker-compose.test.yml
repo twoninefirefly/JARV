@@ -1,9 +1,9 @@
-# Kreis for testing on your own computer, without a server or a domain.
+# Kimbo for testing on your own computer, without a server or a domain.
 # Started by ./test-lokal.sh - see there.
 #   synapse     - the Matrix server, data in ./test-data
 #   caddy       - serves the app, same security headers as on a real server
 #   cloudflared - free temporary tunnel that gives the app an https address
-name: kreis-test
+name: kimbo-test
 services:
   synapse:
     image: matrixdotorg/synapse:latest

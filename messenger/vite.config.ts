@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 
 // In development the Matrix server is proxied onto the same origin, exactly as
 // the reverse proxy does in production. The client never needs a server URL.
-const homeserver = process.env.KREIS_HOMESERVER ?? 'http://localhost:8008';
+const homeserver = process.env.KIMBO_HOMESERVER ?? 'http://localhost:8008';
 
 export default defineConfig({
   plugins: [react()],

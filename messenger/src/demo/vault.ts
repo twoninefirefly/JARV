@@ -1,0 +1,43 @@
+// Preview stand-in for the device vault: same interface, kept in memory only.
+export type Session = { userId: string };
+export type Disguise = { title?: string; body?: string; muted?: boolean };
+export type Vault = {
+  session?: Session;
+  notify: { enabled: boolean; title: string; body: string; perChat: Record<string, Disguise> };
+  lockAfter: number;
+  cover: boolean;
+};
+
+export const MAX_ATTEMPTS = 10;
+export const PIN_MIN = 6;
+
+let data: Vault = { notify: { enabled: false, title: 'Erinnerung', body: 'Du hast eine neue Erinnerung.', perChat: {} }, lockAfter: 60, cover: true };
+let pin: string | null = null;
+let fails = 0;
+
+export const hasPin = (): boolean => pin !== null;
+export const attemptsLeft = (): number => MAX_ATTEMPTS - fails;
+export const vault = (): Vault => data;
+
+export async function unlock(code: string): Promise<'ok' | 'wrong' | 'wiped'> {
+  await new Promise((r) => setTimeout(r, 350));
+  if (code === pin) {
+    fails = 0;
+    return 'ok';
+  }
+  if (++fails >= MAX_ATTEMPTS) {
+    pin = null;
+    fails = 0;
+    return 'wiped';
+  }
+  return 'wrong';
+}
+
+export async function updateVault(patch: Partial<Vault>): Promise<void> {
+  data = { ...data, ...patch };
+}
+
+export async function setPin(code: string | null): Promise<void> {
+  pin = code;
+  fails = 0;
+}

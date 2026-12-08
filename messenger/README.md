@@ -1,4 +1,4 @@
-# Kreis
+# Kimbo
 
 Ein privater Messenger nur für eingeladene Mitglieder. Web-App, die man sich
 ohne App Store aufs Handy oder den Rechner installiert. Alle Chats sind
@@ -48,14 +48,27 @@ Besitzer mit dem Wiederherstellungsschlüssel bestätigt hat.
 ## Lokal starten
 
 Die App braucht einen Matrix-Server. Für die Entwicklung reicht ein lokaler
-Synapse auf Port 8008, konfiguriert mit den Zeilen aus `deploy/kreis.yaml`.
+Synapse auf Port 8008, konfiguriert mit den Zeilen aus `deploy/kimbo.yaml`.
 
 ```sh
 npm ci
 npm run dev          # http://localhost:5199, leitet /_matrix an localhost:8008 weiter
 ```
 
-Ein anderer Server: `KREIS_HOMESERVER=http://host:port npm run dev`.
+Ein anderer Server: `KIMBO_HOMESERVER=http://host:port npm run dev`.
+
+## Klick-Vorschau ohne Server
+
+Die echten Bildschirme mit Beispieldaten, als eine einzelne HTML-Datei. Zum
+Zeigen und Beurteilen der Oberfläche: nichts wird gesendet, nichts ist
+verschlüsselt, Antworten sind gespielt.
+
+```sh
+npx vite build -c vite.demo.config.ts && node scripts/demo-page.mjs
+# Ergebnis: dist-demo/kimbo-vorschau.html
+```
+
+Die Beispielwelt liegt in `src/demo/`.
 
 ## Auf dem Handy testen, ohne Server
 
@@ -96,7 +109,7 @@ docker compose exec synapse register_new_matrix_user -c /data/homeserver.yaml -a
 HTTPS-Zertifikate holt Caddy selbst. Von außen sind nur die Ports 80 und 443
 erreichbar.
 
-Stand der Prüfung: App, Serverkonfiguration (`kreis.yaml`), Einladungs-Skript
+Stand der Prüfung: App, Serverkonfiguration (`kimbo.yaml`), Einladungs-Skript
 und die Sicherheits-Header aus dem `Caddyfile` sind gegen einen echten Synapse
 getestet. `test-lokal.sh` ist mit Docker durchgelaufen (Einrichten, Anmelden,
 Anhalten, Neustart, Löschen), nur der Cloudflare-Tunnel selbst nicht. `setup.sh`

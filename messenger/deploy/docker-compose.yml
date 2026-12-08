@@ -1,4 +1,4 @@
-# Kreis: one small server, two containers.
+# Kimbo: one small server, two containers.
 #   caddy   - the only thing reachable from the internet; HTTPS, security headers, the app itself
 #   synapse - the Matrix server; stores accounts and encrypted messages, never sees plaintext
 services:

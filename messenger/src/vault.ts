@@ -23,9 +23,9 @@ export type Vault = {
   cover: boolean;
 };
 
-const KEY = 'kreis.vault';
-const FAILS = 'kreis.vault.fails';
-const LEGACY_SESSION = 'kreis.session';
+const KEY = 'kimbo.vault';
+const FAILS = 'kimbo.vault.fails';
+const LEGACY_SESSION = 'kimbo.session';
 const ITERATIONS = 600_000;
 export const MAX_ATTEMPTS = 10;
 export const PIN_MIN = 6;
@@ -160,9 +160,9 @@ export async function wipeDevice(): Promise<void> {
   key = null;
   salt = null;
   data = fresh();
-  const skin = localStorage.getItem('kreis.skin');
+  const skin = localStorage.getItem('kimbo.skin');
   localStorage.clear();
-  if (skin) localStorage.setItem('kreis.skin', skin); // how the app looks is not account data
+  if (skin) localStorage.setItem('kimbo.skin', skin); // how the app looks is not account data
   sessionStorage.clear();
   try {
     const dbs = (await indexedDB.databases?.()) ?? [];

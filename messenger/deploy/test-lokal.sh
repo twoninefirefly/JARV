@@ -1,5 +1,5 @@
 #!/bin/sh
-# Kreis auf dem eigenen Computer testen, ohne Server und ohne Domain.
+# Kimbo auf dem eigenen Computer testen, ohne Server und ohne Domain.
 # Braucht nur Docker Desktop (muss gestartet sein).
 #
 #   ./test-lokal.sh          starten und Link fürs Handy anzeigen
@@ -22,7 +22,7 @@ tunnel_url() {
 invite() {
   URL=$(tunnel_url)
   [ -n "$URL" ] || { echo "Der Tunnel läuft nicht. Erst ./test-lokal.sh starten." >&2; exit 1; }
-  KREIS_ADMIN=admin KREIS_PASS=$(cat "$DATA/admin-passwort") KREIS_HOMESERVER=$HS KREIS_SITE=$URL \
+  KIMBO_ADMIN=admin KIMBO_PASS=$(cat "$DATA/admin-passwort") KIMBO_HOMESERVER=$HS KIMBO_SITE=$URL \
     ./invite.sh 5 1 | sed -n 's/^  \(https:.*\)/\1/p'
 }
 
@@ -56,8 +56,8 @@ if [ ! -f "$DATA/synapse/homeserver.yaml" ]; then
   echo "2/4  Server zum ersten Mal einrichten …"
   mkdir -p "$DATA/synapse"
   # The name is only used inside this test server; it talks to no other server.
-  $DC run --rm -e SYNAPSE_SERVER_NAME=kreis.test -e SYNAPSE_REPORT_STATS=no synapse generate >/dev/null
-  $DC run --rm --user 0 --entrypoint sh synapse -c 'cat >> /data/homeserver.yaml' < kreis.yaml
+  $DC run --rm -e SYNAPSE_SERVER_NAME=kimbo.test -e SYNAPSE_REPORT_STATS=no synapse generate >/dev/null
+  $DC run --rm --user 0 --entrypoint sh synapse -c 'cat >> /data/homeserver.yaml' < kimbo.yaml
   $DC run --rm --user 0 --entrypoint sh synapse -c 'sed -i "s/level: INFO/level: WARNING/" /data/*.log.config'
   # Listen on IPv4 only: inside the container that is all that is needed, and it also works where IPv6 is switched off.
   $DC run --rm --user 0 --entrypoint sh synapse -c 'sed -i "s/^  - port: 8008$/  - port: 8008\n    bind_addresses: [\"0.0.0.0\"]/" /data/homeserver.yaml'

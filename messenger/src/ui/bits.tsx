@@ -56,7 +56,7 @@ export function colorFor(id: string): string {
 
 export function Avatar({ id, name, mxc, size = 48, online }: { id: string; name: string; mxc?: string | null; size?: number; online?: boolean }) {
   const url = useUrl(mxc ? () => plainUrl(mxc, size > 96 ? 320 : 192) : null, mxc ?? undefined);
-  const initials = name.replace(/^[@#]/, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('');
+  const initials = name.replace(/^[@#]/, '').trim().split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w)).slice(0, 2).map((w) => [...w][0].toUpperCase()).join('');
   return (
     <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.38, background: url ? undefined : colorFor(id) }}>
       {url ? <img src={url} alt="" /> : initials || '?'}

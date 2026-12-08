@@ -20,12 +20,14 @@ import {
 } from 'matrix-js-sdk';
 import { CrossSigningKey, CryptoEvent, OnlySignedDevicesIsolationMode } from 'matrix-js-sdk/lib/crypto-api';
 import { decodeRecoveryKey } from 'matrix-js-sdk/lib/crypto-api/recovery-key';
+import { ACTIVITY_MAX, EXPIRY_ROOM, clock, packActivity, parseActivity, relativeDay, splitExpiry, type Activity } from './shared';
+export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from './shared';
 import { decodeKey, hasPin, openVault, randomKey, unlock, updateVault, vault, wipeDevice, type Session } from './vault';
 
 /** Same origin in production; the dev server proxies /_matrix to the homeserver. */
 export const BASE: string = import.meta.env.VITE_HOMESERVER || window.location.origin;
 
-const SETTINGS_EVENT = 'app.kreis.settings';
+const SETTINGS_EVENT = 'app.kimbo.settings';
 
 export type Phase =
   | 'loading'
@@ -132,7 +134,7 @@ async function post(path: string, body: unknown): Promise<{ status: number; json
 const deviceName = (): string => {
   const ua = navigator.userAgent;
   const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Web';
-  return `Kreis (${os})`;
+  return `Kimbo (${os})`;
 };
 
 export async function register(username: string, password: string, token: string, displayName: string): Promise<void> {
@@ -499,7 +501,7 @@ export async function enterRecoveryKey(input: string): Promise<void> {
 
 function loadSettingsFromDisk(): Settings {
   try {
-    return { ...app.settings, ...JSON.parse(localStorage.getItem('kreis.settings') ?? '{}') };
+    return { ...app.settings, ...JSON.parse(localStorage.getItem('kimbo.settings') ?? '{}') };
   } catch {
     return app.settings;
   }
@@ -523,7 +525,7 @@ function loadSettings(fresh?: Record<string, any> | null): void {
 export async function saveSettings(patch: Partial<Settings>): Promise<void> {
   const next = { ...app.settings, ...patch };
   app.settings = next;
-  localStorage.setItem('kreis.settings', JSON.stringify(next));
+  localStorage.setItem('kimbo.settings', JSON.stringify(next));
   bump();
   saving++;
   try {
@@ -563,26 +565,6 @@ async function applyPresence(settings: Settings = app.settings, atStartup = fals
 
 // ---- activity ("Am Essen", "Schlafe" …) ------------------------------------
 
-export const ACTIVITY_MAX = 80;
-
-/** Ready-made activities offered in the editor. */
-export const ACTIVITY_PRESETS: [emoji: string, text: string][] = [
-  ['🍽️', 'Am Essen'],
-  ['😴', 'Schlafe'],
-  ['💼', 'Bei der Arbeit'],
-  ['📚', 'Am Lernen'],
-  ['🏋️', 'Beim Sport'],
-  ['🚗', 'Unterwegs'],
-  ['🎮', 'Am Zocken'],
-  ['🎬', 'Schaue einen Film'],
-  ['🎧', 'Höre Musik'],
-  ['☕', 'Kaffeepause'],
-  ['🏖️', 'Im Urlaub'],
-  ['🤒', 'Krank'],
-  ['🔕', 'Bitte nicht stören'],
-  ['🎉', 'Am Feiern'],
-];
-
 /**
  * The status text exactly as the server last sent it. Read from the presence
  * message itself: the SDK's own field keeps the old text when a status is cleared.
@@ -592,34 +574,14 @@ function statusText(userId: string): string {
   return typeof text === 'string' ? text : '';
 }
 
-/**
- * An activity can carry an end time: an invisible separator followed by the
- * time in base 36, at the end of the text. Every app hides the activity once
- * that time has passed, so it also disappears while its owner is away.
- */
-const EXPIRY_MARK = '\u2063';
-const EXPIRY_ROOM = 12;
-
-function splitExpiry(raw: string): { text: string; until: number } {
-  const at = raw.lastIndexOf(EXPIRY_MARK);
-  if (at < 0) return { text: raw, until: 0 };
-  return { text: raw.slice(0, at), until: parseInt(raw.slice(at + 1), 36) || 0 };
-}
-
 /** A person's activity split into its leading emoji and the text. Unlike the online status, it is always shown. */
-export function activityOf(userId: string): { emoji: string; text: string; until: number } | null {
-  const { text, until } = splitExpiry(userId === me() ? app.settings.activity : statusText(userId));
-  const raw = text.trim().slice(0, ACTIVITY_MAX);
-  if (!raw || (until && until <= Date.now())) return null;
-  const first = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(raw)][0]?.segment ?? '';
-  const isEmoji = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(first);
-  return isEmoji ? { emoji: first, text: raw.slice(first.length).trim(), until } : { emoji: '', text: raw, until };
+export function activityOf(userId: string): Activity | null {
+  return parseActivity(userId === me() ? app.settings.activity : statusText(userId));
 }
 
 /** `until` is the time the activity ends by itself, 0 for "until I change it". */
 export function setActivity(emoji: string, text: string, until = 0): Promise<void> {
-  const value = `${emoji} ${text.trim()}`.trim().slice(0, ACTIVITY_MAX);
-  return saveSettings({ activity: value && until ? value + EXPIRY_MARK + Math.round(until).toString(36) : value });
+  return saveSettings({ activity: packActivity(emoji, text, until) });
 }
 
 /** Runs every few seconds: removes my own activity once it has ended and redraws when someone else's has. */
@@ -774,27 +736,6 @@ export function isOnline(userId: string): boolean {
   if (!app.settings.showOnline) return false;
   const user = mx().getUser(userId);
   return Boolean(user && (user.presence === 'online' || user.currentlyActive));
-}
-
-export function clock(ts: number): string {
-  return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-}
-
-export function dayLabel(ts: number): string {
-  const d = new Date(ts);
-  const today = new Date();
-  const days = Math.round((new Date(today.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86400000);
-  if (days === 0) return 'Heute';
-  if (days === 1) return 'Gestern';
-  if (days < 7) return d.toLocaleDateString('de-DE', { weekday: 'long' });
-  return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
-function relativeDay(ts: number): string {
-  const label = dayLabel(ts);
-  if (label === 'Heute') return `heute um ${clock(ts)}`;
-  if (label === 'Gestern') return `gestern um ${clock(ts)}`;
-  return `am ${label}`;
 }
 
 // ---- notifications ---------------------------------------------------------

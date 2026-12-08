@@ -1,7 +1,7 @@
 // Offline shell for the installed app. Hashed build assets are cached forever;
 // the page itself is always fetched fresh so updates arrive immediately.
 // Nothing under /_matrix is ever cached: messages and keys never touch this cache.
-const CACHE = 'kreis-shell-v1';
+const CACHE = 'kimbo-shell-v1';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {

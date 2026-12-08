@@ -1,5 +1,5 @@
 
-# ---- Kreis: closed, invite-only, encrypted by default -----------------------
+# ---- Kimbo: closed, invite-only, encrypted by default -----------------------
 
 # Sign-up only with a one-time invitation code.
 enable_registration: true

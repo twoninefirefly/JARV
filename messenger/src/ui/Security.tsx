@@ -1,7 +1,7 @@
 // Screens and sheets for everything that keeps the app private on the device:
 // the app lock, the neutral look, and notifications that give nothing away.
 import { useState, type FormEvent } from 'react';
-import { bump, logout, previewNotification, unlockApp } from '../mx';
+import { bump, lockNow, logout, previewNotification, unlockApp } from '../mx';
 import { SKINS, applySkin, currentSkin, skinIcon } from '../skin';
 import { PIN_MIN, attemptsLeft, hasPin, setPin, unlock, updateVault, vault, type Disguise } from '../vault';
 import { Icon, Row, Sheet, Toggle } from './bits';
@@ -91,7 +91,7 @@ export function LockSettings() {
             </select>
           </label>
         )}
-        {locked && <Row title="Jetzt sperren" onClick={() => location.reload()} />}
+        {locked && <Row title="Jetzt sperren" onClick={lockNow} />}
         <Row title="Inhalt beim App-Wechsel verbergen" detail="Im App-Umschalter erscheint nur eine leere Fläche." right={<Toggle label="Inhalt beim App-Wechsel verbergen" on={v.cover} onChange={(on) => change({ cover: on })} />} />
       </div>
       {sheet && <PinSheet mode={sheet} onClose={() => { setSheet(null); force((n) => n + 1); }} />}

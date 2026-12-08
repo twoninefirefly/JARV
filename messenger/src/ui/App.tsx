@@ -11,8 +11,12 @@ import { skinIcon } from '../skin';
 export function openChat(roomId: string): void {
   if (app.openRoomId === roomId) return;
   // One history entry per open chat, so the phone's back gesture closes it.
-  if (app.openRoomId) history.replaceState({ chat: roomId }, '');
-  else history.pushState({ chat: roomId }, '');
+  try {
+    if (app.openRoomId) history.replaceState({ chat: roomId }, '');
+    else history.pushState({ chat: roomId }, '');
+  } catch {
+    // Where the browser history is off limits, the back button in the chat still works.
+  }
   app.openRoomId = roomId;
   bump();
 }

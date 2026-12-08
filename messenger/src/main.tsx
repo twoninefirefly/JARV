@@ -17,7 +17,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
     const tt = (window as any).trustedTypes;
     const url = tt
       ? tt
-          .createPolicy('kreis', {
+          .createPolicy('kimbo', {
             createScriptURL: (u: string) => {
               if (u !== SW) throw new TypeError('blocked script address');
               return u;

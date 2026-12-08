@@ -1,3 +1,4 @@
 .env
 synapse/
 test-data/
+turnserver.conf

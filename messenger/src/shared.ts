@@ -74,3 +74,20 @@ export function relativeDay(ts: number): string {
   return `am ${label}`;
 }
 
+
+// ---- calls -----------------------------------------------------------------
+
+/** What the call screen shows. The same shape for real calls and the preview's played ones. */
+export type CallInfo = {
+  roomId: string;
+  video: boolean;
+  phase: 'outgoing' | 'incoming' | 'connecting' | 'connected' | 'ended';
+  /** When the call was picked up, 0 before that. */
+  since: number;
+  muted: boolean;
+  cameraOff: boolean;
+  local?: MediaStream;
+  remote?: MediaStream;
+  /** Why it ended, in words for the screen. */
+  note?: string;
+};

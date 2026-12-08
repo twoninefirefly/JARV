@@ -1,4 +1,4 @@
-# Kimbo: one small server, two containers.
+# Kimbo: one small server, three containers.
 #   caddy   - the only thing reachable from the internet; HTTPS, security headers, the app itself
 #   synapse - the Matrix server; stores accounts and encrypted messages, never sees plaintext
 services:
@@ -29,6 +29,17 @@ services:
       - caddy_config:/config
     depends_on:
       - synapse
+
+  # Relay for voice and video calls. Lets two phones in different networks reach
+  # each other and, with the app's default setting, keeps their IP addresses from
+  # each other. Sound and picture pass through it encrypted; it cannot listen in.
+  # Needs these ports open in the firewall: 3478 (UDP and TCP), 49160-49200 (UDP).
+  coturn:
+    image: coturn/coturn:latest
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
 
 volumes:
   caddy_data:

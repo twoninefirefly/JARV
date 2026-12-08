@@ -1,0 +1,18 @@
+{
+  "id": "/?skin=rechner",
+  "name": "Rechner",
+  "short_name": "Rechner",
+  "description": "Rechner",
+  "lang": "de",
+  "start_url": "/?skin=rechner",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    { "src": "/skins/rechner/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/skins/rechner/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/skins/rechner/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

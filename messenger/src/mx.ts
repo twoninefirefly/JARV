@@ -20,14 +20,14 @@ import {
 } from 'matrix-js-sdk';
 import { CrossSigningKey, CryptoEvent, OnlySignedDevicesIsolationMode } from 'matrix-js-sdk/lib/crypto-api';
 import { decodeRecoveryKey } from 'matrix-js-sdk/lib/crypto-api/recovery-key';
+import { dropCall, installCalls } from './calls';
+export { answerCall, callsSupported, endCall, refreshCallRelay, setCallCamera, setCallMuted, startCall } from './calls';
+import type { CallInfo } from './shared';
 import { ACTIVITY_MAX, EXPIRY_ROOM, clock, packActivity, parseActivity, relativeDay, splitExpiry, type Activity } from './shared';
 export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from './shared';
 import { decodeKey, hasPin, openVault, randomKey, unlock, updateVault, vault, wipeDevice, type Session } from './vault';
 
 /** Same origin in production; the dev server proxies /_matrix to the homeserver. */
-/** Voice and video calls are not built yet; the buttons open a screen that says so. */
-export const CALLS: 'none' | 'simulated' = 'none';
-
 export const BASE: string = import.meta.env.VITE_HOMESERVER || window.location.origin;
 
 const SETTINGS_EVENT = 'app.kimbo.settings';
@@ -59,6 +59,8 @@ export const app = {
   newRecoveryKey: '' as string,
   settings: { showOnline: true, readReceipts: true, activity: '' } as Settings,
   openRoomId: null as string | null,
+  /** The call that is ringing or running, if any. */
+  call: null as CallInfo | null,
 };
 
 // ---- tiny store ------------------------------------------------------------
@@ -261,7 +263,9 @@ async function resume(): Promise<void> {
 
 /** Lock right now. Reloading is the one way to be sure no key stays in memory. */
 export function lockNow(): void {
-  if (hasPin()) window.location.reload();
+  if (!hasPin()) return;
+  dropCall();
+  window.location.reload();
 }
 
 let guardsInstalled = false;
@@ -319,6 +323,7 @@ async function start(session: Session, password?: string): Promise<void> {
   // key. A device slipped into an account from the server side gets nothing.
   client.getCrypto()!.setDeviceIsolationMode(new OnlySignedDevicesIsolationMode());
 
+  installCalls(client);
   client.on(ClientEvent.Sync, (state, _prev, data) => {
     // The server no longer knows this login (signed out elsewhere, account removed).
     if (state === 'ERROR' && (data?.error as any)?.errcode === 'M_UNKNOWN_TOKEN') void logout();
@@ -770,6 +775,19 @@ function tagFor(roomId: string): number {
   let h = 0;
   for (let i = 0; i < roomId.length; i++) h = (h * 31 + roomId.charCodeAt(i)) >>> 0;
   return h;
+}
+
+/** An incoming call shows the same cover text as a message would: nothing hints at a call. */
+export function notifyCall(roomId: string): void {
+  const prefs = vault().notify;
+  const own = prefs.perChat[roomId] ?? {};
+  if (!prefs.enabled || own.muted || !document.hidden) return;
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const n = new Notification(own.title?.trim() || prefs.title, { body: own.body?.trim() || prefs.body, tag: `n${tagFor(roomId)}` });
+  n.onclick = () => {
+    window.focus();
+    n.close();
+  };
 }
 
 export function previewNotification(title: string, body: string): void {

@@ -13,8 +13,8 @@ const page = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<title>Kimbo – Vorschau</title>
+<meta name="color-scheme" content="dark">
+<title>Kimbo</title>
 <meta name="claude:search" content="Klickbare Vorschau des Messengers Kimbo mit Beispieldaten. Man blättert durch Chatliste, Lobby mit Aktivitäten, Einzel- und Gruppenchats, Emoji-Auswahl, Einstellungen, App-Sperre und getarnte Mitteilungen. Helle und dunkle Oberfläche im Stil einer Handy-App. Nichts wird gesendet oder gespeichert.">
 <style>${css}</style>
 </head>

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Direction, EventStatus, EventType, RelationType, type MatrixEvent, type Room } from 'matrix-js-sdk';
-import { acceptIdentity, activityOf, bump, changedIdentities, clock, dayLabel, dmPartner, isVisibleEvent, markRead, me, mx, presenceLine, useApp } from '../mx';
+import { acceptIdentity, activityOf, bump, changedIdentities, clock, dayLabel, dmPartner, isVisibleEvent, markRead, me, mx, presenceLine, startCall, useApp } from '../mx';
 import { decryptedUrl, uploadEncrypted, useUrl, type EncryptedFile } from '../media';
 import { Avatar, Icon, Ticks, colorFor } from './bits';
 import { roomAvatar, senderName, summarize, systemLine, tickState } from './ChatList';
@@ -8,7 +8,6 @@ import { closeChat } from './App';
 import { ChatInfo } from './Info';
 import { ActivityLine } from './Activity';
 import { EmojiPicker } from './Emoji';
-import { CallScreen } from './Call';
 import { Sheet } from './bits';
 
 const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
@@ -30,7 +29,6 @@ export function ChatView({ room }: { room: Room }) {
   const [editing, setEditing] = useState<MatrixEvent | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [viewer, setViewer] = useState<string | null>(null);
-  const [call, setCall] = useState<'voice' | 'video' | null>(null);
 
   const version = useApp();
   const [changed, setChanged] = useState<string[]>([]);
@@ -141,8 +139,8 @@ export function ChatView({ room }: { room: Room }) {
             )}
           </span>
         </button>
-        <button className="round-btn" onClick={() => setCall('video')} aria-label="Videoanruf"><Icon.video /></button>
-        <button className="round-btn" onClick={() => setCall('voice')} aria-label="Anrufen"><Icon.phone /></button>
+        {partner && <button className="round-btn" onClick={() => void startCall(room.roomId, true)} aria-label="Videoanruf"><Icon.video /></button>}
+        {partner && <button className="round-btn" onClick={() => void startCall(room.roomId, false)} aria-label="Anrufen"><Icon.phone /></button>}
       </header>
 
       {changed.length > 0 && (
@@ -193,7 +191,6 @@ export function ChatView({ room }: { room: Room }) {
           <button className="round-btn glass" aria-label="Schließen"><Icon.close /></button>
         </div>
       )}
-      {call && <CallScreen id={av.id} name={room.name} mxc={av.mxc} video={call === 'video'} onClose={() => setCall(null)} />}
       {info && <ChatInfo room={room} onClose={() => setInfo(false)} />}
     </div>
   );

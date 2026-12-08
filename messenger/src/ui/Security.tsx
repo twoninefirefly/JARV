@@ -11,8 +11,20 @@ export function Brand({ line }: { line?: string }) {
   return (
     <div className="brand">
       <img src={skinIcon(skin)} alt="" />
-      <h1>{skin.name}</h1>
+      <h1 className="wordmark">{skin.name}</h1>
       <p>{line ?? skin.tagline}</p>
+    </div>
+  );
+}
+
+/** Shown for a moment when the app opens: the symbol and the name, nothing else. */
+export function Splash({ waiting }: { waiting: boolean }) {
+  const skin = currentSkin();
+  return (
+    <div className="splash">
+      <img src={skinIcon(skin)} alt="" />
+      <span className="wordmark">{skin.name}</span>
+      <span className={`spinner ${waiting ? '' : 'hidden'}`} />
     </div>
   );
 }
@@ -176,6 +188,9 @@ const COVERS: [title: string, body: string][] = [
   ['Notizen', 'Eine Notiz wurde geändert.'],
   ['Wetter', 'Die Vorhersage wurde aktualisiert.'],
   ['Update', 'Neue Inhalte sind verfügbar.'],
+  ['Fitness', 'Zeit, dich zu bewegen.'],
+  ['Musik', 'Neue Titel für dich.'],
+  ['Podcasts', 'Eine neue Folge ist da.'],
 ];
 
 export function NotifySettings() {
@@ -201,6 +216,7 @@ export function NotifySettings() {
       />
       {n.enabled && (
         <>
+          <NotifyExample title={n.title || 'Erinnerung'} body={n.body} />
           <DisguiseFields value={n} onChange={(d) => change({ title: d.title ?? '', body: d.body ?? '' })} titlePlaceholder="Titel" bodyPlaceholder="Text" />
           <div className="row chips-row">
             {COVERS.map(([title, body]) => <button key={title} className="chip" onClick={() => change({ title, body })}>{title}</button>)}
@@ -208,6 +224,28 @@ export function NotifySettings() {
           <Row title="Vorschau anzeigen" onClick={() => previewNotification(n.title || 'Erinnerung', n.body)} />
         </>
       )}
+    </div>
+  );
+}
+
+/** A small lock screen showing what others would see when a message arrives. */
+export function NotifyExample({ title, body }: { title: string; body: string }) {
+  const skin = currentSkin();
+  const now = new Date();
+  return (
+    <div className="row notify-example" aria-label="Beispiel: so sieht die Mitteilung auf dem Sperrbildschirm aus">
+      <div className="lockscreen" aria-hidden="true">
+        <span className="lock-date">{now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+        <span className="lock-time">{now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</span>
+        <div className="lock-note">
+          <img src={skinIcon(skin)} alt="" />
+          <div>
+            <p><b>{title}</b><i>jetzt</i></p>
+            <span>{body || ' '}</span>
+          </div>
+        </div>
+      </div>
+      <p className="hint">So sieht es auf dem Sperrbildschirm aus: dein Tarntext und das Symbol aus „Erscheinungsbild“ ({skin.name}). Kein Name, kein Inhalt.</p>
     </div>
   );
 }
@@ -237,6 +275,7 @@ export function ChatNotify({ roomId }: { roomId: string }) {
       <h4 className="group-title">Mitteilung für diesen Chat</h4>
       <div className="group">
         <Row title="Stumm" detail="Keine Mitteilung, wenn hier jemand schreibt." right={<Toggle label="Stumm" on={Boolean(own.muted)} onChange={(muted) => change({ ...own, muted })} />} />
+        {!own.muted && n.enabled && <NotifyExample title={own.title || n.title || 'Erinnerung'} body={own.body || n.body} />}
         {!own.muted && <DisguiseFields value={own} onChange={change} titlePlaceholder={`Titel (sonst „${n.title}“)`} bodyPlaceholder={`Text (sonst „${n.body}“)`} />}
       </div>
       <p className="hint">{n.enabled ? 'Was auf dem Bildschirm steht, wenn in diesem Chat geschrieben wird. Bleibt nur auf diesem Gerät.' : <>Mitteilungen sind ausgeschaltet. Einschalten unter Einstellungen. <Icon.lock /></>}</p>

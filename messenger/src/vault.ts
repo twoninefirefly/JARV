@@ -21,6 +21,8 @@ export type Vault = {
   lockAfter: number;
   /** Cover the screen while the app is in the background (app switcher, screenshots of it). */
   cover: boolean;
+  /** Send calls through the server's relay so the other side never sees this device's IP address. */
+  hideCallIp?: boolean;
 };
 
 const KEY = 'kimbo.vault';

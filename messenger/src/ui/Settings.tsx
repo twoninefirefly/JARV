@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { IMyDevice } from 'matrix-js-sdk';
-import { activityOf, app, logout, me, mx, saveSettings, useApp } from '../mx';
+import { activityOf, app, bump, logout, me, mx, refreshCallRelay, saveSettings, useApp } from '../mx';
+import { updateVault, vault } from '../vault';
 import { Avatar, Row, Sheet, Toggle } from './bits';
 import { blocked, setBlocked } from './Info';
 import { ActivityEditor } from './Activity';
@@ -78,6 +79,14 @@ export function Settings() {
         <div className="group">
           <Row title="Online-Status zeigen" detail="Wenn aus, siehst du auch den Status anderer nicht." right={<Toggle label="Online-Status zeigen" on={s.showOnline} onChange={(v) => void saveSettings({ showOnline: v })} />} />
           <Row title="Lesebestätigungen" detail="Andere sehen, wann du ihre Nachrichten gelesen hast." right={<Toggle label="Lesebestätigungen" on={s.readReceipts} onChange={(v) => void saveSettings({ readReceipts: v })} />} />
+        </div>
+
+        <div className="group">
+          <Row
+            title="IP-Adresse bei Anrufen verbergen"
+            detail="Anrufe laufen über den eigenen Server statt direkt von Gerät zu Gerät. Dein Gegenüber sieht deine IP-Adresse nicht."
+            right={<Toggle label="IP-Adresse bei Anrufen verbergen" on={vault().hideCallIp !== false} onChange={(v) => void updateVault({ hideCallIp: v }).then(() => (refreshCallRelay(), bump()))} />}
+          />
         </div>
 
         <h4 className="group-title">Mitteilungen</h4>

@@ -6,13 +6,15 @@ export type Vault = {
   notify: { enabled: boolean; title: string; body: string; perChat: Record<string, Disguise> };
   lockAfter: number;
   cover: boolean;
+  hideCallIp?: boolean;
 };
 
 export const MAX_ATTEMPTS = 10;
 export const PIN_MIN = 6;
 
 let data: Vault = { notify: { enabled: false, title: 'Erinnerung', body: 'Du hast eine neue Erinnerung.', perChat: {} }, lockAfter: 60, cover: true };
-let pin: string | null = null;
+// The preview opens behind a code, like the real app with its lock switched on.
+let pin: string | null = '4444';
 let fails = 0;
 
 export const hasPin = (): boolean => pin !== null;

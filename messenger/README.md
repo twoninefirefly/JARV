@@ -21,15 +21,35 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Blockieren, Chat löschen, Gruppe verlassen
 - Mehrere Geräte pro Konto, Geräte aus der Ferne abmelden
 - Wiederherstellungsschlüssel für neue Geräte, Zurücksetzen bei Verlust
-- Hell und dunkel nach Systemeinstellung, installierbar als App
+- Sprach- und Videoanrufe zu zweit, verschlüsselt, mit Stummschalten und Kamera aus
+- Schwarzes Erscheinungsbild, kurzes Logo beim Öffnen, installierbar als App
 - App-Sperre mit Code, automatisches Sperren, Inhalt im App-Umschalter verborgen
-- Getarnte Mitteilungen: frei wählbarer Titel und Text, pro Kontakt eigener Text oder stumm
-- Neutrales Erscheinungsbild: Name und Symbol der App wählbar (Notizen, Kalender, Wetter)
+- Getarnte Mitteilungen: frei wählbarer Titel und Text, pro Kontakt eigener Text oder stumm, mit Beispielbild vom Sperrbildschirm
+- Neutrales Erscheinungsbild: Name und Symbol der App wählbar (Notizen, Kalender, Wetter, Fitness, Musik, Sounds, Podcasts, Rechner; eigene Symbole, keine Kopien fremder Marken)
 - Sicherheitsnummer zum Abgleich mit dem Kontakt, Warnung bei geändertem Schlüssel
 
 Noch nicht drin: Push-Mitteilungen bei geschlossener App (bewusst, siehe
-unten), Sprach- und Videoanrufe, Nachrichtensuche, selbstlöschende
-Nachrichten, Archiv.
+unten), Gruppenanrufe, Nachrichtensuche, selbstlöschende Nachrichten, Archiv.
+
+## Anrufe
+
+Sprach- und Videoanrufe gibt es in Einzelchats, über die Symbole oben im Chat.
+Ton und Bild sind zwischen den beiden Geräten verschlüsselt.
+
+- Es klingelt nur, solange die App beim Gegenüber geöffnet oder im Hintergrund
+  ist. Die Mitteilung dazu zeigt den Tarntext, nicht „Anruf“.
+- „IP-Adresse bei Anrufen verbergen“ (Einstellungen, standardmäßig an) leitet
+  Anrufe über den eigenen Server. Das Gegenüber sieht dann nur dessen Adresse.
+- Der Server braucht dafür offene Ports: 3478 (UDP und TCP) und 49160–49200
+  (UDP). `setup.sh` richtet den Vermittler (coturn) mit ein.
+- Mit `test-lokal.sh` gibt es keinen Vermittler: Anrufe klappen dort nur, wenn
+  beide Geräte im selben WLAN sind.
+
+Stand der Prüfung: Sprach- und Videoanruf, Stummschalten, Auflegen, Ablehnen
+und Abbrechen sind zwischen zwei Browsern getestet. Der Vermittler ist mit
+dessen eigenem Prüfwerkzeug getestet (leitet mit richtigem Schlüssel weiter,
+lehnt falsche ab), aber noch nicht mit einem echten Anruf zwischen zwei Handys
+in verschiedenen Netzen.
 
 ## Aufbau
 
@@ -106,8 +126,8 @@ docker compose exec synapse register_new_matrix_user -c /data/homeserver.yaml -a
 ./invite.sh 5 2      # ein Link für 5 Anmeldungen, 2 Tage gültig
 ```
 
-HTTPS-Zertifikate holt Caddy selbst. Von außen sind nur die Ports 80 und 443
-erreichbar.
+HTTPS-Zertifikate holt Caddy selbst. Von außen müssen die Ports 80 und 443
+erreichbar sein, für Anrufe zusätzlich 3478 (UDP/TCP) und 49160–49200 (UDP).
 
 Stand der Prüfung: App, Serverkonfiguration (`kimbo.yaml`), Einladungs-Skript
 und die Sicherheits-Header aus dem `Caddyfile` sind gegen einen echten Synapse

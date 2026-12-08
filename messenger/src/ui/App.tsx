@@ -5,7 +5,8 @@ import { ChatList } from './ChatList';
 import { ChatView } from './ChatView';
 import { Settings } from './Settings';
 import { Icon } from './bits';
-import { Locked, Offline } from './Security';
+import { CallScreen } from './Call';
+import { Locked, Offline, Splash } from './Security';
 import { skinIcon } from '../skin';
 
 export function openChat(roomId: string): void {
@@ -42,14 +43,15 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  // The name plate stays for a second, like a door that opens unhurriedly.
+  const [intro, setIntro] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setIntro(false), 1000);
+    return () => clearTimeout(t);
+  }, []);
+  if (intro || app.phase === 'loading') return <Splash waiting={!intro} />;
+
   switch (app.phase) {
-    case 'loading':
-      return (
-        <div className="splash">
-          <img src={skinIcon()} alt="" />
-          <span className="spinner" />
-        </div>
-      );
     case 'locked':
       return <Locked />;
     case 'offline':
@@ -84,6 +86,7 @@ export function App() {
           </div>
         )}
       </main>
+      {app.call && <CallScreen call={app.call} />}
     </div>
   );
 }

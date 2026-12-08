@@ -4,11 +4,10 @@
 import { useSyncExternalStore } from 'react';
 import { EventStatus, EventType, RelationType } from './sdk';
 import { hasPin, unlock, vault } from './vault';
-import { packActivity, parseActivity, relativeDay, splitExpiry, type Activity } from '../shared';
+import { packActivity, parseActivity, relativeDay, splitExpiry, type Activity, type CallInfo } from '../shared';
 export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from '../shared';
 
 export const BASE = '';
-export const CALLS: 'none' | 'simulated' = 'simulated';
 
 export type Phase = 'loading' | 'locked' | 'offline' | 'auth' | 'recovery-show' | 'recovery-setup' | 'recovery-enter' | 'ready';
 export type Settings = { showOnline: boolean; readReceipts: boolean; activity: string };
@@ -19,6 +18,7 @@ export const app = {
   newRecoveryKey: '',
   settings: { showOnline: true, readReceipts: true, activity: '' } as Settings,
   openRoomId: null as string | null,
+  call: null as CallInfo | null,
 };
 
 let version = 0;
@@ -453,9 +453,14 @@ const client = {
 
 // ---- sign-in screens: every door opens ----------------------------------------
 
+let welcomed = false;
 const enter = (): void => {
   app.phase = 'ready';
   bump();
+  if (welcomed) return;
+  welcomed = true;
+  setTimeout(() => banner('Kimbo – Vorschau', 'Beispieldaten zum Durchklicken. Nichts wird gesendet oder gespeichert.', 'Hinweis'), 600);
+  setTimeout(ringOnce, 25_000);
 };
 
 export async function register(): Promise<void> {
@@ -495,7 +500,10 @@ export async function boot(): Promise<void> {
   app.client = client;
   installPreviewExtras();
   // The real app shows its symbol for a moment while it unlocks the keys.
-  setTimeout(enter, 500);
+  setTimeout(() => {
+    app.phase = hasPin() ? 'locked' : 'ready';
+    bump();
+  }, 300);
   setTimeout(() => {
     const lena = rooms.find((r) => r.roomId === '!lena');
     if (!lena) return;
@@ -579,6 +587,49 @@ export function markRead(room: any): void {
   if (room.unread === 0) return;
   room.unread = 0;
   bump();
+}
+
+// ---- calls, played through ------------------------------------------------------
+
+let callTimer = 0;
+
+const setCall = (patch: Partial<CallInfo> | null): void => {
+  app.call = patch && app.call ? { ...app.call, ...patch } : null;
+  bump();
+};
+
+export const callsSupported = (): boolean => true;
+export const refreshCallRelay = (): void => {};
+
+export async function startCall(roomId: string, video: boolean): Promise<void> {
+  if (app.call) return;
+  app.call = { roomId, video, phase: 'outgoing', since: 0, muted: false, cameraOff: false };
+  bump();
+  callTimer = window.setTimeout(() => setCall({ phase: 'connected', since: Date.now() }), 2800);
+}
+
+export async function answerCall(): Promise<void> {
+  setCall({ phase: 'connecting' });
+  callTimer = window.setTimeout(() => setCall({ phase: 'connected', since: Date.now() }), 700);
+}
+
+export function endCall(): void {
+  clearTimeout(callTimer);
+  if (!app.call) return;
+  setCall({ phase: 'ended', note: app.call.since ? 'Anruf beendet' : app.call.phase === 'incoming' ? 'Abgelehnt' : 'Abgebrochen' });
+  callTimer = window.setTimeout(() => setCall(null), 1200);
+}
+
+export const setCallMuted = (muted: boolean): void => setCall({ muted });
+export const setCallCamera = (cameraOff: boolean): void => setCall({ cameraOff });
+
+/** Once per visit someone calls, so the incoming screen can be seen too. */
+function ringOnce(): void {
+  const room = rooms.find((r) => r.partner === ES);
+  if (!room || app.call || app.phase !== 'ready') return;
+  app.call = { roomId: room.roomId, video: false, phase: 'incoming', since: 0, muted: false, cameraOff: false };
+  bump();
+  callTimer = window.setTimeout(() => app.call?.phase === 'incoming' && (setCall({ phase: 'ended', note: 'Verpasster Anruf' }), (callTimer = window.setTimeout(() => setCall(null), 1200))), 15_000);
 }
 
 // ---- contact identities -------------------------------------------------------
@@ -678,5 +729,4 @@ function installPreviewExtras(): void {
 @media (prefers-reduced-motion: reduce) { #preview-banner { transition: opacity .2s; transform: translate(-50%, 0); } }
 `;
   document.head.append(style);
-  setTimeout(() => banner('Kimbo – Vorschau', 'Beispieldaten zum Durchklicken. Nichts wird gesendet oder gespeichert.', 'Hinweis'), 1400);
 }

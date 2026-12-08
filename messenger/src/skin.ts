@@ -5,6 +5,11 @@ export const SKINS = [
   { id: 'notizen', name: 'Notizen', tagline: 'Bitte anmelden' },
   { id: 'kalender', name: 'Kalender', tagline: 'Bitte anmelden' },
   { id: 'wetter', name: 'Wetter', tagline: 'Bitte anmelden' },
+  { id: 'fitness', name: 'Fitness', tagline: 'Bitte anmelden' },
+  { id: 'musik', name: 'Musik', tagline: 'Bitte anmelden' },
+  { id: 'sounds', name: 'Sounds', tagline: 'Bitte anmelden' },
+  { id: 'podcasts', name: 'Podcasts', tagline: 'Bitte anmelden' },
+  { id: 'rechner', name: 'Rechner', tagline: 'Bitte anmelden' },
 ] as const;
 
 export type Skin = (typeof SKINS)[number];

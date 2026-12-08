@@ -26,6 +26,10 @@ export const Icon = {
   chevron: () => svg(<path d="M9 6l6 6-6 6" />, 16),
   trash: () => svg(<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />, 20),
   check: () => svg(<path d="M5 12.500l4.500 4.500L19 7.500" />, 20),
+  phone: () => svg(<path d="M6.6 3.5h2.3a1 1 0 0 1 1 .8l.7 3.3a1 1 0 0 1-.5 1.1L8.5 9.6a11 11 0 0 0 5.9 5.9l.9-1.6a1 1 0 0 1 1.1-.5l3.3.7a1 1 0 0 1 .8 1v2.3a2 2 0 0 1-2.2 2A16 16 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" />, 22),
+  video: () => svg(<><rect x="3" y="6.5" width="12.5" height="11" rx="3" /><path d="M15.5 10.5l4.3-2.5a.8.8 0 0 1 1.2.7v6.600a.8.8 0 0 1-1.2.7l-4.300-2.500" /></>, 24),
+  hangup: () => svg(<path d="M3.5 14.2c0-1 .3-1.800 1-2.300 2-1.600 4.600-2.400 7.500-2.400s5.500.8 7.500 2.400c.7.5 1 1.300 1 2.300v.9a1 1 0 0 1-1.200 1l-3-.6a1 1 0 0 1-.8-1v-1.600a12 12 0 0 0-7 0v1.600a1 1 0 0 1-.8 1l-3 .6a1 1 0 0 1-1.200-1z" />, 28),
+  speaker: () => svg(<><path d="M4 9.5v5h3.5l4.500 4v-13l-4.500 4z" /><path d="M15.5 9a4.200 4.200 0 0 1 0 6M18 6.5a7.800 7.800 0 0 1 0 11" /></>),
 };
 
 /** One tick: sent. Two ticks: read. */
@@ -56,9 +60,9 @@ export function colorFor(id: string): string {
 
 export function Avatar({ id, name, mxc, size = 48, online }: { id: string; name: string; mxc?: string | null; size?: number; online?: boolean }) {
   const url = useUrl(mxc ? () => plainUrl(mxc, size > 96 ? 320 : 192) : null, mxc ?? undefined);
-  const initials = name.replace(/^[@#]/, '').trim().split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w)).slice(0, 2).map((w) => [...w][0].toUpperCase()).join('');
+  const initials = name.replace(/^[@#]/, '').trim().split(/[\s.]+/).filter((w) => /^[\p{L}\p{N}]/u.test(w)).slice(0, 2).map((w) => [...w][0].toUpperCase()).join('');
   return (
-    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.38, background: url ? undefined : colorFor(id) }}>
+    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.38, backgroundColor: url ? undefined : colorFor(id) }}>
       {url ? <img src={url} alt="" /> : initials || '?'}
       {online && <i className="online-dot" />}
     </span>

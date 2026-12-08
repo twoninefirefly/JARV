@@ -8,6 +8,7 @@ import { packActivity, parseActivity, relativeDay, splitExpiry, type Activity } 
 export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from '../shared';
 
 export const BASE = '';
+export const CALLS: 'none' | 'simulated' = 'simulated';
 
 export type Phase = 'loading' | 'locked' | 'offline' | 'auth' | 'recovery-show' | 'recovery-setup' | 'recovery-enter' | 'ready';
 export type Settings = { showOnline: boolean; readReceipts: boolean; activity: string };
@@ -67,8 +68,8 @@ function person(id: string, displayName: string, online: boolean, lastActive: nu
 }
 
 person('alex', 'Alex', true, now);
-const MIA = person('mia', 'Mia Hoffmann', true, now, packActivity('🍽️', 'Am Essen', now + 40 * MIN));
-const JONAS = person('jonas', 'Jonas Weber', false, now - 50 * MIN, packActivity('🏋️', 'Beim Sport'));
+const MIA = person('ks', 'K.S', true, now, packActivity('🍽️', 'Am Essen', now + 40 * MIN));
+const JONAS = person('es', 'E.S', false, now - 50 * MIN, packActivity('🏋️', 'Beim Sport'));
 const LENA = person('lena', 'Lena Schmitt', true, now);
 const TARIK = person('tarik', 'Tarik Demir', false, now - 9 * HOUR, packActivity('😴', 'Schlafe'));
 const NOAH = person('noah', 'Noah Becker', false, now - 2 * DAY);
@@ -246,8 +247,8 @@ function seed(): void {
 
   const trip = new DemoRoom('!trip', 'Wochenende 🏕️', null, [MIA, JONAS, LENA, TARIK]);
   trip.events.push(new Ev(EventType.RoomCreate, ME, {}, now - 6 * DAY));
-  trip.events.push(new Ev(EventType.RoomMember, ME, { membership: 'invite', displayname: 'Mia Hoffmann' }, now - 6 * DAY + MIN, MIA));
-  trip.events.push(new Ev(EventType.RoomMember, ME, { membership: 'invite', displayname: 'Jonas Weber' }, now - 6 * DAY + MIN, JONAS));
+  trip.events.push(new Ev(EventType.RoomMember, ME, { membership: 'invite', displayname: 'K.S' }, now - 6 * DAY + MIN, MIA));
+  trip.events.push(new Ev(EventType.RoomMember, ME, { membership: 'invite', displayname: 'E.S' }, now - 6 * DAY + MIN, JONAS));
   trip.say(LENA, 'Wer fährt eigentlich?', 2 * DAY);
   trip.say(JONAS, 'Ich kann fahren, habe Platz für vier.', 2 * DAY - 5 * MIN);
   const car = trip.say(TARIK, 'Dann nehme ich den Zug und stoße später dazu.', 2 * DAY - 9 * MIN);

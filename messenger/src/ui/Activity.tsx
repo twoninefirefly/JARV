@@ -102,7 +102,7 @@ export function Lobby() {
   return (
     <div className="lobby" aria-label="Lobby">
       <button className="lobby-card me" onClick={() => setEditing(true)}>
-        <span className="lobby-avatar">
+        <span className={`lobby-avatar ${mine ? 'ring' : ''}`}>
           <Avatar id={me()} name={self?.displayName ?? me()} mxc={self?.avatarUrl} size={56} />
           <i className="lobby-badge">{mine?.emoji || <Icon.plus />}</i>
         </span>
@@ -111,7 +111,7 @@ export function Lobby() {
       </button>
       {shown.map((p) => (
         <button key={p.userId} className="lobby-card" onClick={() => void openDirectChat(p.userId).then(openChat)}>
-          <span className="lobby-avatar">
+          <span className={`lobby-avatar ${p.activity ? 'ring' : ''}`}>
             <Avatar id={p.userId} name={p.name} mxc={p.mxc} size={56} online={p.online} />
             {p.activity?.emoji && <i className="lobby-badge">{p.activity.emoji}</i>}
           </span>

@@ -25,6 +25,9 @@ export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from './shared';
 import { decodeKey, hasPin, openVault, randomKey, unlock, updateVault, vault, wipeDevice, type Session } from './vault';
 
 /** Same origin in production; the dev server proxies /_matrix to the homeserver. */
+/** Voice and video calls are not built yet; the buttons open a screen that says so. */
+export const CALLS: 'none' | 'simulated' = 'none';
+
 export const BASE: string = import.meta.env.VITE_HOMESERVER || window.location.origin;
 
 const SETTINGS_EVENT = 'app.kimbo.settings';

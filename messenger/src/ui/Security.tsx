@@ -1,0 +1,245 @@
+// Screens and sheets for everything that keeps the app private on the device:
+// the app lock, the neutral look, and notifications that give nothing away.
+import { useState, type FormEvent } from 'react';
+import { bump, logout, previewNotification, unlockApp } from '../mx';
+import { SKINS, applySkin, currentSkin, skinIcon } from '../skin';
+import { PIN_MIN, attemptsLeft, hasPin, setPin, unlock, updateVault, vault, type Disguise } from '../vault';
+import { Icon, Row, Sheet, Toggle } from './bits';
+
+export function Brand({ line }: { line?: string }) {
+  const skin = currentSkin();
+  return (
+    <div className="brand">
+      <img src={skinIcon(skin)} alt="" />
+      <h1>{skin.name}</h1>
+      <p>{line ?? skin.tagline}</p>
+    </div>
+  );
+}
+
+/** The app lock. Shows nothing but a neutral name and a passcode field. */
+export function Locked() {
+  const [pin, setPinValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const result = await unlockApp(pin);
+    if (result === 'wrong') {
+      setPinValue('');
+      setError(`Falscher Code. Noch ${attemptsLeft()} Versuche, danach wird dieses Gerät abgemeldet.`);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="auth">
+      <form className="auth-card" onSubmit={submit}>
+        <Brand line="Code eingeben" />
+        <div className="field-group">
+          <input type="password" value={pin} onChange={(e) => setPinValue(e.target.value)} placeholder="Code" aria-label="Code" autoComplete="off" autoFocus required />
+        </div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="primary" disabled={busy || !pin}>{busy ? 'Einen Moment …' : 'Entsperren'}</button>
+      </form>
+    </div>
+  );
+}
+
+export function Offline() {
+  return (
+    <div className="auth">
+      <div className="auth-card">
+        <Brand line="Keine Verbindung" />
+        <p className="lead">Der Server ist gerade nicht erreichbar. Sobald die Verbindung steht, geht es von selbst weiter.</p>
+        <button className="primary" onClick={() => location.reload()}>Erneut versuchen</button>
+        <button className="link" onClick={() => void logout()}>Abmelden</button>
+      </div>
+    </div>
+  );
+}
+
+// ---- app lock --------------------------------------------------------------
+
+const LOCK_TIMES: [seconds: number, label: string][] = [
+  [60, 'Nach 1 Minute'],
+  [300, 'Nach 5 Minuten'],
+  [900, 'Nach 15 Minuten'],
+  [3600, 'Nach 1 Stunde'],
+];
+
+export function LockSettings() {
+  const [sheet, setSheet] = useState<'set' | 'remove' | null>(null);
+  const [, force] = useState(0);
+  const locked = hasPin();
+  const v = vault();
+  const change = (patch: Parameters<typeof updateVault>[0]) => void updateVault(patch).then(() => force((n) => n + 1));
+  return (
+    <>
+      <div className="group">
+        <Row
+          title="App-Sperre"
+          detail={locked ? 'Aktiv. Ohne Code ist auf diesem Gerät nichts lesbar.' : 'Code zum Öffnen der App. Verschlüsselt alles, was auf diesem Gerät gespeichert ist.'}
+          right={<Toggle label="App-Sperre" on={locked} onChange={(on) => setSheet(on ? 'set' : 'remove')} />}
+        />
+        {locked && <Row title="Code ändern" onClick={() => setSheet('set')} />}
+        {locked && (
+          <label className="row">
+            <span className="row-text"><span className="row-title">Automatisch sperren</span></span>
+            <select value={v.lockAfter} onChange={(e) => change({ lockAfter: Number(e.target.value) })} aria-label="Automatisch sperren">
+              {LOCK_TIMES.map(([s, label]) => <option key={s} value={s}>{label}</option>)}
+            </select>
+          </label>
+        )}
+        {locked && <Row title="Jetzt sperren" onClick={() => location.reload()} />}
+        <Row title="Inhalt beim App-Wechsel verbergen" detail="Im App-Umschalter erscheint nur eine leere Fläche." right={<Toggle label="Inhalt beim App-Wechsel verbergen" on={v.cover} onChange={(on) => change({ cover: on })} />} />
+      </div>
+      {sheet && <PinSheet mode={sheet} onClose={() => { setSheet(null); force((n) => n + 1); }} />}
+    </>
+  );
+}
+
+function PinSheet({ mode, onClose }: { mode: 'set' | 'remove'; onClose: () => void }) {
+  const had = hasPin();
+  const [current, setCurrent] = useState('');
+  const [pin, setPinValue] = useState('');
+  const [again, setAgain] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (mode === 'set' && pin.length < PIN_MIN) return setError(`Der Code braucht mindestens ${PIN_MIN} Zeichen.`);
+    if (mode === 'set' && pin !== again) return setError('Die beiden Eingaben stimmen nicht überein.');
+    setBusy(true);
+    if (had && (await unlock(current)) !== 'ok') {
+      setBusy(false);
+      return setError('Der aktuelle Code stimmt nicht.');
+    }
+    await setPin(mode === 'set' ? pin : null);
+    onClose();
+  };
+  return (
+    <Sheet title={mode === 'remove' ? 'App-Sperre ausschalten' : had ? 'Code ändern' : 'App-Sperre einrichten'} onClose={onClose}>
+      <form onSubmit={submit}>
+        <p className="lead">
+          {mode === 'remove'
+            ? 'Danach liegt die Anmeldung wieder ungeschützt auf diesem Gerät.'
+            : `Mindestens ${PIN_MIN} Zeichen, Ziffern oder Buchstaben. Je länger, desto sicherer. Nach 10 falschen Versuchen wird dieses Gerät abgemeldet. Es gibt keine Möglichkeit, den Code zurückzusetzen.`}
+        </p>
+        <div className="field-group">
+          {had && <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} placeholder="Aktueller Code" autoComplete="off" autoFocus required />}
+          {mode === 'set' && <input type="password" value={pin} onChange={(e) => setPinValue(e.target.value)} placeholder="Neuer Code" autoComplete="off" autoFocus={!had} required />}
+          {mode === 'set' && <input type="password" value={again} onChange={(e) => setAgain(e.target.value)} placeholder="Neuen Code wiederholen" autoComplete="off" required />}
+        </div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className={`primary ${mode === 'remove' ? 'danger' : ''}`} disabled={busy}>{mode === 'remove' ? 'Ausschalten' : 'Speichern'}</button>
+      </form>
+    </Sheet>
+  );
+}
+
+// ---- neutral look ----------------------------------------------------------
+
+export function SkinPicker({ onClose }: { onClose: () => void }) {
+  const [active, setActive] = useState(currentSkin().id);
+  return (
+    <Sheet title="Erscheinungsbild" onClose={onClose}>
+      <p className="lead">Name und Symbol, mit denen die App auf dem Home-Bildschirm und im Browser erscheint. Wähle zuerst aus und installiere die App danach.</p>
+      <div className="skins">
+        {SKINS.map((s) => (
+          <button
+            key={s.id}
+            className={`skin ${active === s.id ? 'on' : ''}`}
+            aria-pressed={active === s.id}
+            onClick={() => {
+              applySkin(s.id);
+              setActive(s.id);
+              bump();
+            }}
+          >
+            <img src={skinIcon(s)} alt="" />
+            <span>{s.name}</span>
+          </button>
+        ))}
+      </div>
+      <p className="hint">Ist die App schon installiert, entferne sie vom Home-Bildschirm und füge sie neu hinzu. Auf dem iPhone kannst du den Namen beim Hinzufügen zusätzlich frei ändern.</p>
+    </Sheet>
+  );
+}
+
+// ---- notifications that give nothing away ----------------------------------
+
+const COVERS: [title: string, body: string][] = [
+  ['Erinnerung', 'Du hast eine neue Erinnerung.'],
+  ['Kalender', 'Ein Termin wurde aktualisiert.'],
+  ['Notizen', 'Eine Notiz wurde geändert.'],
+  ['Wetter', 'Die Vorhersage wurde aktualisiert.'],
+  ['Update', 'Neue Inhalte sind verfügbar.'],
+];
+
+export function NotifySettings() {
+  const [, force] = useState(0);
+  const n = vault().notify;
+  const supported = 'Notification' in window;
+  const change = (patch: Partial<typeof n>) => void updateVault({ notify: { ...vault().notify, ...patch } }).then(() => force((x) => x + 1));
+  return (
+    <div className="group">
+      <Row
+        title="Mitteilungen"
+        detail={supported ? 'Nur solange die App geöffnet oder im Hintergrund ist. Angezeigt wird nie, wer schreibt oder was, sondern dein Tarntext.' : 'Dieser Browser unterstützt keine Mitteilungen.'}
+        right={
+          <Toggle
+            label="Mitteilungen"
+            on={n.enabled && supported && Notification.permission === 'granted'}
+            onChange={async (on) => {
+              if (on && (!supported || (await Notification.requestPermission()) !== 'granted')) return;
+              change({ enabled: on });
+            }}
+          />
+        }
+      />
+      {n.enabled && (
+        <>
+          <DisguiseFields value={n} onChange={(d) => change({ title: d.title ?? '', body: d.body ?? '' })} titlePlaceholder="Titel" bodyPlaceholder="Text" />
+          <div className="row chips-row">
+            {COVERS.map(([title, body]) => <button key={title} className="chip" onClick={() => change({ title, body })}>{title}</button>)}
+          </div>
+          <Row title="Vorschau anzeigen" onClick={() => previewNotification(n.title || 'Erinnerung', n.body)} />
+        </>
+      )}
+    </div>
+  );
+}
+
+export function DisguiseFields({ value, onChange, titlePlaceholder, bodyPlaceholder }: { value: Disguise; onChange: (d: Disguise) => void; titlePlaceholder: string; bodyPlaceholder: string }) {
+  return (
+    <div className="row fields-row">
+      <input value={value.title ?? ''} maxLength={40} placeholder={titlePlaceholder} aria-label="Titel der Mitteilung" onChange={(e) => onChange({ ...value, title: e.target.value })} />
+      <input value={value.body ?? ''} maxLength={120} placeholder={bodyPlaceholder} aria-label="Text der Mitteilung" onChange={(e) => onChange({ ...value, body: e.target.value })} />
+    </div>
+  );
+}
+
+/** Per chat: its own cover text, or silence. Kept on this device only. */
+export function ChatNotify({ roomId }: { roomId: string }) {
+  const [, force] = useState(0);
+  const n = vault().notify;
+  const own = n.perChat[roomId] ?? {};
+  const change = (d: Disguise) => {
+    const perChat = { ...vault().notify.perChat };
+    if (!d.title && !d.body && !d.muted) delete perChat[roomId];
+    else perChat[roomId] = d;
+    void updateVault({ notify: { ...vault().notify, perChat } }).then(() => force((x) => x + 1));
+  };
+  return (
+    <>
+      <h4 className="group-title">Mitteilung für diesen Chat</h4>
+      <div className="group">
+        <Row title="Stumm" detail="Keine Mitteilung, wenn hier jemand schreibt." right={<Toggle label="Stumm" on={Boolean(own.muted)} onChange={(muted) => change({ ...own, muted })} />} />
+        {!own.muted && <DisguiseFields value={own} onChange={change} titlePlaceholder={`Titel (sonst „${n.title}“)`} bodyPlaceholder={`Text (sonst „${n.body}“)`} />}
+      </div>
+      <p className="hint">{n.enabled ? 'Was auf dem Bildschirm steht, wenn in diesem Chat geschrieben wird. Bleibt nur auf diesem Gerät.' : <>Mitteilungen sind ausgeschaltet. Einschalten unter Einstellungen. <Icon.lock /></>}</p>
+    </>
+  );
+}

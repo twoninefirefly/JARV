@@ -426,3 +426,33 @@ button.row:hover, button.person-row:hover { background: var(--fill); }
 .menu-wrap { width: 290px; }
 .menu-reactions .more { color: var(--label2); background: var(--fill); display: grid; place-items: center; }
 .menu-reactions .more svg { width: 18px; height: 18px; }
+
+/* ---- privacy: cover, lock, looks, cover texts ------------------------- */
+
+/* While the app is in the background nothing of it is drawn, so the app
+   switcher and its snapshots show an empty surface. */
+html.covered #root { visibility: hidden; }
+
+.row select { border: 0; background: var(--fill); border-radius: 10px; padding: 6px 10px; max-width: 55%; }
+.fields-row { flex-direction: column; align-items: stretch; gap: 0; padding: 0; }
+.fields-row input { border: 0; background: none; padding: 13px 16px; border-bottom: 0.5px solid var(--sep); min-width: 0; }
+.fields-row input:last-child { border-bottom: 0; }
+.fields-row input::placeholder { color: var(--label3); }
+.fields-row input:focus-visible { outline: none; background: var(--fill); }
+.chips-row { flex-wrap: wrap; gap: 6px; }
+.sheet-body > .lead { padding: 4px 24px 8px; }
+
+.skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 12px 16px; }
+.skin { display: grid; justify-items: center; gap: 8px; padding: 14px 6px 10px; border-radius: 20px; background: var(--card); border: 2px solid transparent; font-size: 14px; }
+.skin img { width: 60px; height: 60px; border-radius: 14px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14); }
+.skin.on { border-color: var(--accent); }
+
+.safety { display: block; margin: 6px 0; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 15px; color: var(--label); letter-spacing: 0.02em; user-select: all; }
+
+.identity-alert {
+  position: absolute; z-index: 4; left: 12px; right: 12px; top: calc(var(--safe-t) + 66px); max-width: 620px; margin: 0 auto;
+  display: grid; gap: 10px; padding: 14px 16px; border-radius: 20px; background: var(--card); box-shadow: var(--shadow); border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+  font-size: 14px; color: var(--label2);
+}
+.identity-alert b { color: var(--label); }
+.identity-alert .secondary { height: 40px; justify-self: end; }

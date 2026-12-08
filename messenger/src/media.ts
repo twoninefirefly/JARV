@@ -68,19 +68,40 @@ export function useUrl(load: (() => Promise<string>) | null, dep: string | undef
 
 export const MAX_UPLOAD = 50 * 1024 * 1024;
 
-async function imageSize(file: Blob): Promise<{ w: number; h: number } | undefined> {
+/**
+ * Photos carry hidden data: where and when they were taken, which phone took
+ * them. Redrawing the picture keeps the image and drops all of that.
+ */
+async function cleanPhoto(file: Blob): Promise<{ blob: Blob; w: number; h: number } | null> {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return null;
   try {
-    const bmp = await createImageBitmap(file);
-    const size = { w: bmp.width, h: bmp.height };
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale);
+    const h = Math.round(bmp.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d')!.drawImage(bmp, 0, 0, w, h);
     bmp.close();
-    return size;
+    const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.88));
+    return blob ? { blob, w, h } : null;
   } catch {
-    return undefined;
+    return null;
   }
 }
 
 /** Encrypt and upload a file, returning the message content that points at it. */
 export async function uploadEncrypted(file: Blob, name: string, extra: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  const photo = await cleanPhoto(file);
+  if (photo) {
+    file = photo.blob;
+    // The original file name can give away the camera, the date or the sender's habits.
+    name = photo.blob.type === 'image/png' ? 'Foto.png' : 'Foto.jpg';
+  } else if (/^image\/(jpeg|png|webp|heic|heif|tiff)$/.test(file.type)) {
+    throw new Error('Dieses Foto konnte nicht von versteckten Daten befreit werden und wurde nicht gesendet.');
+  }
   if (file.size > MAX_UPLOAD) throw new Error('Die Datei ist größer als 50 MB.');
   const mimetype = file.type || 'application/octet-stream';
   const { data, info } = await encryptAttachment(await file.arrayBuffer());
@@ -95,7 +116,7 @@ export async function uploadEncrypted(file: Blob, name: string, extra: Record<st
       : mimetype.startsWith('audio/')
         ? 'm.audio'
         : 'm.file';
-  const size = msgtype === 'm.image' ? await imageSize(file) : undefined;
+  const size = photo ? { w: photo.w, h: photo.h } : undefined;
   return {
     msgtype,
     body: name,

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Room } from 'matrix-js-sdk';
-import { activityOf, app, bump, dmPartner, me, mx, presenceLine, toUserId, useApp } from '../mx';
+import { activityOf, app, bump, dmPartner, me, mx, presenceLine, safetyNumber, toUserId, useApp } from '../mx';
 import { Avatar, Icon, Row, Sheet } from './bits';
 import { PersonRow, roomAvatar, usePeople } from './ChatList';
 import { ActivityLine } from './Activity';
+import { ChatNotify } from './Security';
 
 export function blocked(): string[] {
   return mx().getIgnoredUsers();
@@ -35,9 +36,12 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
 
+  const [safety, setSafety] = useState<string | null>(null);
+
   useEffect(() => {
     void room.loadMembersIfNeeded().then(bump);
-  }, [room]);
+    if (partner) void safetyNumber(partner).then(setSafety);
+  }, [room, partner]);
 
   const state = room.currentState;
   const mayRename = !partner && state.maySendStateEvent('m.room.name', me());
@@ -84,7 +88,12 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
 
       <div className="group">
         <Row title={<><Icon.lock /> Ende-zu-Ende-verschlüsselt</>} detail="Nachrichten, Fotos, Dateien und Sprachnachrichten in diesem Chat kann nur lesen, wer am Chat teilnimmt." />
+        {partner && safety && (
+          <Row title="Sicherheitsnummer" detail={<><code className="safety">{safety}</code>Vergleicht die Nummer persönlich oder am Telefon. Ist sie bei euch beiden gleich, liest garantiert niemand mit.</>} />
+        )}
       </div>
+
+      <ChatNotify roomId={room.roomId} />
 
       {!partner && (
         <>

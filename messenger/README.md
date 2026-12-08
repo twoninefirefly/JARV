@@ -22,10 +22,14 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Mehrere Geräte pro Konto, Geräte aus der Ferne abmelden
 - Wiederherstellungsschlüssel für neue Geräte, Zurücksetzen bei Verlust
 - Hell und dunkel nach Systemeinstellung, installierbar als App
+- App-Sperre mit Code, automatisches Sperren, Inhalt im App-Umschalter verborgen
+- Getarnte Mitteilungen: frei wählbarer Titel und Text, pro Kontakt eigener Text oder stumm
+- Neutrales Erscheinungsbild: Name und Symbol der App wählbar (Notizen, Kalender, Wetter)
+- Sicherheitsnummer zum Abgleich mit dem Kontakt, Warnung bei geändertem Schlüssel
 
-Noch nicht drin: Push-Mitteilungen bei geschlossener App, Sprach- und
-Videoanrufe, Nachrichtensuche, selbstlöschende Nachrichten, Stummschalten,
-Archiv.
+Noch nicht drin: Push-Mitteilungen bei geschlossener App (bewusst, siehe
+unten), Sprach- und Videoanrufe, Nachrichtensuche, selbstlöschende
+Nachrichten, Archiv.
 
 ## Aufbau
 
@@ -89,7 +93,16 @@ Eingebaut:
 - Kein Kontakt zu anderen Servern, keine öffentlichen Räume, keine Gäste
 - Strenge Browser-Regeln (CSP): kein fremder Code, kein Einbetten in andere Seiten
 - Admin-Schnittstelle von außen gesperrt
-- Mitteilungen zeigen nie den Nachrichteninhalt
+- Mitteilungen sind standardmäßig aus und zeigen nie Absender oder Inhalt,
+  sondern einen Tarntext. Global einstellbar, pro Kontakt überschreibbar.
+- App-Sperre: Mit Code sind Anmeldung und Schlüssel auf dem Gerät verschlüsselt
+  gespeichert. Sperrt nach Zeit im Hintergrund, nach 10 falschen Codes wird das
+  Gerät geleert.
+- Fotos verlieren vor dem Senden Ort, Kameradaten und Dateinamen
+- Warnung im Chat, wenn sich der Schlüssel eines Kontakts ändert
+- Anmelde- und Registrierversuche sind gedrosselt, IP-Adressen werden nach
+  einem Tag gelöscht, der Server protokolliert nur Warnungen
+- Keine Suchmaschinen, kein öffentliches Nutzer- oder Raumverzeichnis
 
 Deine Aufgabe, alles ohne oder mit wenig Kosten:
 
@@ -102,6 +115,17 @@ Deine Aufgabe, alles ohne oder mit wenig Kosten:
 7. **Mitglieder anleiten:** Wiederherstellungsschlüssel in den Passwortmanager, Gerätesperre aktiv, unbekannte Geräte in den Einstellungen abmelden.
 
 Grenzen, die du kennen solltest:
+
+- Die App-Sperre ist so stark wie der Code. Sechs Ziffern halten neugierige
+  Blicke ab, aber niemanden, der das entsperrte Handy kopieren und in Ruhe
+  probieren kann. Dafür einen längeren Code mit Buchstaben wählen.
+- Solange die App gesperrt oder geschlossen ist, kommen keine Mitteilungen.
+  Echter Push lässt sich später ergänzen, dann ebenfalls nur mit Tarntext.
+- Videos und andere Dateien behalten ihre Metadaten, nur Fotos werden bereinigt.
+- Eine Web-App kann Bildschirmfotos nicht verhindern.
+- Das neutrale Symbol tarnt den Home-Bildschirm. Im Browserverlauf und im
+  Netzwerk bleibt die Adresse des Servers sichtbar, also eine unauffällige
+  Domain wählen.
 
 - Eine Web-App bekommt ihren Code vom Server. Wer den Server übernimmt, kann
   manipulierten Code ausliefern. Die Punkte 1 bis 3 sind deshalb die wichtigsten.

@@ -18,17 +18,19 @@ import {
   type MatrixEvent,
   type Room,
 } from 'matrix-js-sdk';
-import { CryptoEvent, OnlySignedDevicesIsolationMode } from 'matrix-js-sdk/lib/crypto-api';
+import { CrossSigningKey, CryptoEvent, OnlySignedDevicesIsolationMode } from 'matrix-js-sdk/lib/crypto-api';
 import { decodeRecoveryKey } from 'matrix-js-sdk/lib/crypto-api/recovery-key';
+import { decodeKey, hasPin, openVault, randomKey, unlock, updateVault, vault, wipeDevice, type Session } from './vault';
 
 /** Same origin in production; the dev server proxies /_matrix to the homeserver. */
 export const BASE: string = import.meta.env.VITE_HOMESERVER || window.location.origin;
 
-const SESSION_KEY = 'kreis.session';
 const SETTINGS_EVENT = 'app.kreis.settings';
 
 export type Phase =
   | 'loading'
+  | 'locked' // app lock: passcode needed before anything is readable
+  | 'offline' // signed in, but the server cannot be reached right now
   | 'auth'
   | 'recovery-show' // fresh account: show the recovery key once
   | 'recovery-setup' // signed in, but no key backup exists yet
@@ -40,20 +42,17 @@ export type Settings = {
   showOnline: boolean;
   /** Others may see that I have read their messages. */
   readReceipts: boolean;
-  /** Show a system notification while the app is in the background. */
-  notifications: boolean;
   /** What I am doing right now, e.g. "🍽️ Am Essen". Empty when unset. */
   activity: string;
 };
 
-type Session = { userId: string; deviceId: string; accessToken: string };
 
 export const app = {
   phase: 'loading' as Phase,
   client: null as MatrixClient | null,
   /** Shown exactly once after sign-up, never stored. */
   newRecoveryKey: '' as string,
-  settings: { showOnline: true, readReceipts: true, notifications: false, activity: '' } as Settings,
+  settings: { showOnline: true, readReceipts: true, activity: '' } as Settings,
   openRoomId: null as string | null,
 };
 
@@ -160,10 +159,17 @@ export async function register(username: string, password: string, token: string
     if (status === 403 && json.errcode === 'M_FORBIDDEN') throw new AuthError('Registrierung ist auf diesem Server nicht erlaubt.');
     throw new AuthError(describe(json.errcode, json.error ?? 'Registrierung fehlgeschlagen.'));
   }
-  const session: Session = { userId: json.user_id, deviceId: json.device_id, accessToken: json.access_token };
-  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  const session = await newSession(json);
   await start(session, password);
   if (displayName.trim()) await mx().setDisplayName(displayName.trim()).catch(() => {});
+}
+
+/** A fresh login starts from a clean device and gets its own key for the local key database. */
+async function newSession(json: { user_id: string; device_id: string; access_token: string }): Promise<Session> {
+  await wipeDevice();
+  const session: Session = { userId: json.user_id, deviceId: json.device_id, accessToken: json.access_token, storageKey: randomKey() };
+  await updateVault({ session });
+  return session;
 }
 
 export async function login(username: string, password: string): Promise<void> {
@@ -174,8 +180,7 @@ export async function login(username: string, password: string): Promise<void> {
     initial_device_display_name: deviceName(),
   });
   if (status !== 200) throw new AuthError(describe(json.errcode, json.error ?? 'Anmeldung fehlgeschlagen.'));
-  const session: Session = { userId: json.user_id, deviceId: json.device_id, accessToken: json.access_token };
-  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  const session = await newSession(json);
   await start(session, password);
 }
 
@@ -192,7 +197,7 @@ export async function logout(): Promise<void> {
     client.stopClient();
     await client.clearStores().catch(() => {});
   }
-  localStorage.removeItem(SESSION_KEY);
+  await wipeDevice();
 }
 
 // ---- starting the client ---------------------------------------------------
@@ -202,19 +207,87 @@ let secretStorageKey: Uint8Array<ArrayBuffer> | null = null;
 let passwordForSetup: string | null = null;
 
 export async function boot(): Promise<void> {
-  const raw = localStorage.getItem(SESSION_KEY);
-  if (!raw) {
+  installGuards();
+  if (openVault() === 'locked') {
+    app.phase = 'locked';
+    bump();
+    return;
+  }
+  await resume();
+}
+
+/** Enter the app-lock passcode. On success the app continues where boot() stopped. */
+export async function unlockApp(pin: string): Promise<'ok' | 'wrong' | 'wiped'> {
+  const result = await unlock(pin);
+  if (result === 'ok') {
+    app.phase = 'loading';
+    bump();
+    void resume();
+  } else if (result === 'wiped') {
+    app.phase = 'auth';
+    bump();
+  }
+  return result;
+}
+
+async function resume(): Promise<void> {
+  const session = vault().session;
+  if (!session) {
     app.phase = 'auth';
     bump();
     return;
   }
   try {
-    await start(JSON.parse(raw) as Session);
-  } catch (e) {
-    console.error('could not resume session', e);
-    app.phase = 'auth';
+    await start(session);
+  } catch (e: any) {
+    app.client?.stopClient();
+    app.client = null;
+    if (e?.message === 'session expired' || e?.errcode === 'M_UNKNOWN_TOKEN') {
+      // Signed out from another device, or the account is gone.
+      await wipeDevice();
+      app.phase = 'auth';
+    } else {
+      console.error('could not start', e);
+      app.phase = 'offline';
+    }
     bump();
   }
+}
+
+/** Lock right now. Reloading is the one way to be sure no key stays in memory. */
+export function lockNow(): void {
+  if (hasPin()) window.location.reload();
+}
+
+let guardsInstalled = false;
+
+/** Auto-lock and the privacy cover that hides the app in the app switcher. */
+function installGuards(): void {
+  if (guardsInstalled) return;
+  guardsInstalled = true;
+  let hiddenAt = 0;
+  let lastInput = Date.now();
+  let timer = 0;
+  const armed = (): boolean => app.phase === 'ready' && hasPin();
+  const limit = (): number => Math.max(vault().lockAfter, 30) * 1000;
+
+  document.addEventListener('visibilitychange', () => {
+    document.documentElement.classList.toggle('covered', document.hidden && vault().cover && app.phase !== 'auth');
+    window.clearTimeout(timer);
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      if (armed()) timer = window.setTimeout(lockNow, limit());
+    } else if (armed() && hiddenAt && Date.now() - hiddenAt >= limit()) {
+      lockNow();
+    }
+  });
+  for (const name of ['pointerdown', 'keydown', 'touchstart'] as const) {
+    window.addEventListener(name, () => (lastInput = Date.now()), { passive: true });
+  }
+  // Left open and untouched: lock as well, but never sooner than five minutes.
+  window.setInterval(() => {
+    if (armed() && !document.hidden && Date.now() - lastInput >= Math.max(limit(), 300_000)) lockNow();
+  }, 15_000);
 }
 
 async function start(session: Session, password?: string): Promise<void> {
@@ -235,7 +308,7 @@ async function start(session: Session, password?: string): Promise<void> {
   });
   app.client = client;
 
-  await client.initRustCrypto();
+  await client.initRustCrypto(session.storageKey ? { storageKey: decodeKey(session.storageKey) } : undefined);
   // Message keys go only to devices their owner has confirmed with the recovery
   // key. A device slipped into an account from the server side gets nothing.
   client.getCrypto()!.setDeviceIsolationMode(new OnlySignedDevicesIsolationMode());
@@ -269,6 +342,7 @@ async function start(session: Session, password?: string): Promise<void> {
     UserEvent.LastPresenceTs,
     UserEvent.DisplayName,
     UserEvent.AvatarUrl,
+    CryptoEvent.UserTrustStatusChanged,
   ] as const) {
     client.on(name as any, bump);
   }
@@ -301,6 +375,10 @@ async function start(session: Session, password?: string): Promise<void> {
       } else if (state === 'ERROR' && data?.error?.errcode === 'M_UNKNOWN_TOKEN') {
         client.off(ClientEvent.Sync, on as any);
         reject(new Error('session expired'));
+      } else if (state === 'ERROR' && app.phase === 'loading') {
+        // No connection yet. The client keeps trying; the screen says so.
+        app.phase = 'offline';
+        bump();
       }
     };
     client.on(ClientEvent.Sync, on as any);
@@ -437,8 +515,6 @@ function loadSettings(fresh?: Record<string, any> | null): void {
     showOnline: remote.showOnline ?? local.showOnline,
     readReceipts: remote.readReceipts ?? local.readReceipts,
     activity: String(remote.activity ?? local.activity ?? '').slice(0, ACTIVITY_MAX),
-    // Notification permission belongs to the device, not the account.
-    notifications: local.notifications && 'Notification' in window && Notification.permission === 'granted',
   };
   bump();
 }
@@ -691,16 +767,77 @@ function relativeDay(ts: number): string {
 
 // ---- notifications ---------------------------------------------------------
 
+/**
+ * A notification never says who wrote, what they wrote, or that this is a
+ * messenger. It shows the cover text chosen in the settings, or the one
+ * assigned to that particular chat.
+ */
 function notify(ev: MatrixEvent, room: Room): void {
-  if (!app.settings.notifications || !document.hidden) return;
+  const prefs = vault().notify;
+  if (!prefs.enabled || !document.hidden) return;
   const type = ev.getType();
   if (ev.getSender() === me() || (type !== EventType.RoomMessage && type !== EventType.RoomMessageEncrypted)) return;
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  // The lock screen shows who wrote, never what they wrote.
-  const n = new Notification(room.name, { body: 'Neue Nachricht', tag: room.roomId, icon: '/icon-192.png' });
+  const own = prefs.perChat[room.roomId] ?? {};
+  if (own.muted) return;
+  const n = new Notification(own.title?.trim() || prefs.title, { body: own.body?.trim() || prefs.body, tag: `n${tagFor(room.roomId)}` });
   n.onclick = () => {
     window.focus();
+    n.close();
     app.openRoomId = room.roomId;
     bump();
   };
+}
+
+/** Groups notifications per chat without putting the chat's address into the system. */
+function tagFor(roomId: string): number {
+  let h = 0;
+  for (let i = 0; i < roomId.length; i++) h = (h * 31 + roomId.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+export function previewNotification(title: string, body: string): void {
+  if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body, tag: 'preview' });
+}
+
+// ---- contact identities ----------------------------------------------------
+
+/** Members of a chat whose encryption identity changed since we first saw it. */
+export async function changedIdentities(userIds: string[]): Promise<string[]> {
+  const crypto = mx().getCrypto()!;
+  const out: string[] = [];
+  for (const userId of userIds.slice(0, 60)) {
+    if (userId === me()) continue;
+    const status = await crypto.getUserVerificationStatus(userId).catch(() => null);
+    if (status?.needsUserApproval) out.push(userId);
+  }
+  return out;
+}
+
+export async function acceptIdentity(userId: string): Promise<void> {
+  await mx().getCrypto()!.pinCurrentUserIdentity(userId);
+  bump();
+}
+
+/**
+ * A number both people in a chat can compare, in person or on a call. It is
+ * computed from both identity keys; if a server swapped a key, the two numbers differ.
+ */
+export async function safetyNumber(userId: string): Promise<string | null> {
+  const crypto = mx().getCrypto()!;
+  const master = async (id: string): Promise<string | null> => {
+    const keys = await crypto.getUserCrossSigningKeys(id).catch(() => null);
+    const info = keys?.[CrossSigningKey.Master];
+    return (info && Object.values(info.keys)[0]) || null;
+  };
+  const [mine, theirs] = await Promise.all([master(me()), master(userId)]);
+  if (!mine || !theirs) return null;
+  const joined = [mine, theirs].sort().join('|');
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(joined)));
+  const groups: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const n = ((hash[i * 3] << 16) | (hash[i * 3 + 1] << 8) | hash[i * 3 + 2]) % 100000;
+    groups.push(String(n).padStart(5, '0'));
+  }
+  return groups.join(' ');
 }

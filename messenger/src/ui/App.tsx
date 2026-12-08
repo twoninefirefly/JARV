@@ -5,6 +5,8 @@ import { ChatList } from './ChatList';
 import { ChatView } from './ChatView';
 import { Settings } from './Settings';
 import { Icon } from './bits';
+import { Locked, Offline } from './Security';
+import { skinIcon } from '../skin';
 
 export function openChat(roomId: string): void {
   if (app.openRoomId === roomId) return;
@@ -40,10 +42,14 @@ export function App() {
     case 'loading':
       return (
         <div className="splash">
-          <img src="/icon.svg" alt="" />
+          <img src={skinIcon()} alt="" />
           <span className="spinner" />
         </div>
       );
+    case 'locked':
+      return <Locked />;
+    case 'offline':
+      return <Offline />;
     case 'auth':
       return <Auth />;
     case 'recovery-show':
@@ -69,7 +75,7 @@ export function App() {
           <ChatView key={room.roomId} room={room} />
         ) : (
           <div className="empty-chat">
-            <img src="/icon.svg" alt="" />
+            <img src={skinIcon()} alt="" />
             <p>Wähle einen Chat aus oder beginne einen neuen.</p>
           </div>
         )}

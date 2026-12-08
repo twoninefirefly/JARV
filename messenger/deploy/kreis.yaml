@@ -10,12 +10,40 @@ password_config:
     enabled: true
     minimum_length: 10
 
+# Sign-in attempts are slowed down hard: a handful of tries, then a wait.
+rc_login:
+  address:
+    per_second: 0.05
+    burst_count: 5
+  account:
+    per_second: 0.05
+    burst_count: 5
+  failed_attempts:
+    per_second: 0.05
+    burst_count: 5
+rc_registration:
+  per_second: 0.05
+  burst_count: 3
+rc_registration_token_validity:
+  per_second: 0.1
+  burst_count: 5
+
+# Accounts carry no e-mail address or phone number, and none can be added.
+enable_3pid_changes: false
+
 # No connection to any other Matrix server.
 federation_domain_whitelist: []
 allow_public_rooms_over_federation: false
 allow_public_rooms_without_auth: false
 suppress_key_server_warning: true
 trusted_key_servers: []
+
+# Nobody can publish a chat or give it a public address.
+room_list_publication_rules:
+  - action: deny
+alias_creation_rules:
+  - action: deny
+enable_room_list_search: false
 
 # Every chat is end-to-end encrypted, whoever creates it.
 encryption_enabled_by_default_for_room_type: all
@@ -33,6 +61,10 @@ rc_presence:
   per_user:
     per_second: 0.5
     burst_count: 5
+
+# Forget quickly where people connected from: IP addresses are kept for a day
+# (needed for "last active" in the device list), not for a month.
+user_ips_max_age: 1d
 
 # The server never fetches links on anyone's behalf.
 url_preview_enabled: false

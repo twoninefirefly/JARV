@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Direction, EventStatus, EventType, RelationType, type MatrixEvent, type Room } from 'matrix-js-sdk';
-import { activityOf, bump, clock, dayLabel, dmPartner, isVisibleEvent, markRead, me, mx, presenceLine, useApp } from '../mx';
+import { acceptIdentity, activityOf, bump, changedIdentities, clock, dayLabel, dmPartner, isVisibleEvent, markRead, me, mx, presenceLine, useApp } from '../mx';
 import { decryptedUrl, uploadEncrypted, useUrl, type EncryptedFile } from '../media';
 import { Avatar, Icon, Ticks, colorFor } from './bits';
 import { roomAvatar, senderName, summarize, systemLine, tickState } from './ChatList';
@@ -29,6 +29,17 @@ export function ChatView({ room }: { room: Room }) {
   const [editing, setEditing] = useState<MatrixEvent | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [viewer, setViewer] = useState<string | null>(null);
+
+  const version = useApp();
+  const [changed, setChanged] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void changedIdentities(room.getJoinedMembers().map((m) => m.userId)).then((ids) => alive && setChanged((cur) => (cur.join() === ids.join() ? cur : ids)));
+    return () => {
+      alive = false;
+    };
+    // Re-checked on every update the client reports; the check itself is local and cheap.
+  }, [room, version]);
 
   const last = events[events.length - 1];
   const lastKey = last ? last.getId() ?? last.getTxnId() : '';
@@ -130,6 +141,15 @@ export function ChatView({ room }: { room: Room }) {
         </button>
       </header>
 
+      {changed.length > 0 && (
+        <div className="identity-alert" role="alert">
+          <p>
+            <b>Die Sicherheitsnummer von {changed.map((id) => senderName(room, id)).join(', ')} hat sich geändert.</b> Das passiert, wenn jemand
+            die Verschlüsselung zurücksetzt. Frag im Zweifel über einen anderen Weg nach, bevor du Vertrauliches schreibst.
+          </p>
+          <button className="secondary" onClick={() => void Promise.all(changed.map(acceptIdentity)).then(() => setChanged([]))}>Verstanden</button>
+        </div>
+      )}
       <div className="messages" ref={scroller} onScroll={onScroll}>
         <div className="messages-inner" ref={content}>
           <div className="e2e-note"><Icon.lock /> Nachrichten sind Ende-zu-Ende-verschlüsselt. Nur die Teilnehmenden können sie lesen.</div>
@@ -496,7 +516,7 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
       onDone();
       await mx().sendMessage(room.roomId, content as any);
     } catch (e) {
-      setError(e instanceof Error && e.message.includes('50 MB') ? e.message : 'Senden fehlgeschlagen.');
+      setError(e instanceof Error && /50 MB|Foto/.test(e.message) ? e.message : 'Senden fehlgeschlagen.');
     } finally {
       setUploads((n) => n - 1);
     }

@@ -1,16 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { app, confirmRecoveryKeySaved, enterRecoveryKey, login, logout, register, setupRecovery } from '../mx';
 import { Icon } from './bits';
-
-function Brand({ line }: { line: string }) {
-  return (
-    <div className="brand">
-      <img src="/icon.svg" alt="" />
-      <h1>Kreis</h1>
-      <p>{line}</p>
-    </div>
-  );
-}
+import { Brand, SkinPicker } from './Security';
 
 export function Auth() {
   const [mode, setMode] = useState<'login' | 'register'>(() => (new URLSearchParams(location.search).get('einladung') ? 'register' : 'login'));
@@ -20,6 +11,7 @@ export function Auth() {
   const [token, setToken] = useState(() => new URLSearchParams(location.search).get('einladung') ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [skins, setSkins] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -42,7 +34,7 @@ export function Auth() {
   return (
     <div className="auth">
       <form className="auth-card" onSubmit={submit}>
-        <Brand line="Privat. Verschlüsselt. Nur auf Einladung." />
+        <Brand />
         <div className="segmented" role="tablist">
           <button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'on' : ''} onClick={() => setMode('login')}>Anmelden</button>
           <button type="button" role="tab" aria-selected={mode === 'register'} className={mode === 'register' ? 'on' : ''} onClick={() => setMode('register')}>Einladung einlösen</button>
@@ -55,8 +47,10 @@ export function Auth() {
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Einen Moment …' : mode === 'register' ? 'Konto erstellen' : 'Anmelden'}</button>
-        <p className="fineprint"><Icon.lock /> Nachrichten werden auf deinem Gerät verschlüsselt. Der Server kann sie nicht lesen.</p>
+        <p className="fineprint"><Icon.lock /> Alles wird auf deinem Gerät verschlüsselt. Der Server kann es nicht lesen.</p>
+        <button type="button" className="link" onClick={() => setSkins(true)}>Erscheinungsbild</button>
       </form>
+      {skins && <SkinPicker onClose={() => setSkins(false)} />}
     </div>
   );
 }

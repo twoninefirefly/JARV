@@ -1,11 +1,33 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
 import { boot } from './mx';
+import { applySkin } from './skin';
 import './styles.css';
+
+applySkin();
 
 createRoot(document.getElementById('root')!).render(<App />);
 void boot();
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  void navigator.serviceWorker.register('/sw.js');
+  // The page forbids turning strings into script addresses. This one policy
+  // lets exactly one address through: the app's own offline helper.
+  try {
+    const SW = '/sw.js';
+    const tt = (window as any).trustedTypes;
+    const url = tt
+      ? tt
+          .createPolicy('kreis', {
+            createScriptURL: (u: string) => {
+              if (u !== SW) throw new TypeError('blocked script address');
+              return u;
+            },
+          })
+          .createScriptURL(SW)
+      : SW;
+    void navigator.serviceWorker.register(url);
+  } catch (e) {
+    // Without the helper the app still works, it just needs a connection to open.
+    console.warn('offline helper not registered', e);
+  }
 }

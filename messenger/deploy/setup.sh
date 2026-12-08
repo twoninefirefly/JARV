@@ -19,6 +19,8 @@ mkdir -p synapse
 docker compose run --rm -e SYNAPSE_SERVER_NAME="$DOMAIN" -e SYNAPSE_REPORT_STATS=no synapse generate
 # The generated file is owned by the container's user.
 docker compose run --rm --user 0 --entrypoint sh synapse -c 'cat >> /data/homeserver.yaml' < kreis.yaml
+# Keep the server's own log quiet: by default it records every request with its IP address.
+docker compose run --rm --user 0 --entrypoint sh synapse -c 'sed -i "s/level: INFO/level: WARNING/" /data/*.log.config'
 
 docker compose up -d
 echo

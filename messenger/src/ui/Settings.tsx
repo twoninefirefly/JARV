@@ -4,6 +4,8 @@ import { activityOf, app, logout, me, mx, saveSettings, useApp } from '../mx';
 import { Avatar, Row, Sheet, Toggle } from './bits';
 import { blocked, setBlocked } from './Info';
 import { ActivityEditor } from './Activity';
+import { LockSettings, NotifySettings, SkinPicker } from './Security';
+import { currentSkin } from '../skin';
 
 let installPrompt: any = null;
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -21,6 +23,7 @@ export function Settings() {
   const [removing, setRemoving] = useState<IMyDevice | null>(null);
   const [confirmOut, setConfirmOut] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [skins, setSkins] = useState(false);
   const activity = activityOf(me());
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
   const ios = /iPhone|iPad/.test(navigator.userAgent);
@@ -78,21 +81,12 @@ export function Settings() {
         </div>
 
         <h4 className="group-title">Mitteilungen</h4>
+        <NotifySettings />
+
+        <h4 className="group-title">Schutz auf diesem Gerät</h4>
+        <LockSettings />
         <div className="group">
-          <Row
-            title="Mitteilungen bei neuen Nachrichten"
-            detail="Solange die App geöffnet oder im Hintergrund ist. Der Inhalt wird nie angezeigt."
-            right={
-              <Toggle
-                label="Mitteilungen"
-                on={s.notifications}
-                onChange={async (v) => {
-                  if (v && 'Notification' in window && (await Notification.requestPermission()) !== 'granted') return;
-                  void saveSettings({ notifications: v && 'Notification' in window });
-                }}
-              />
-            }
-          />
+          <Row title="Erscheinungsbild" detail={`Die App heißt auf diesem Gerät „${currentSkin().name}“.`} onClick={() => setSkins(true)} />
         </div>
 
         <h4 className="group-title">Sicherheit</h4>
@@ -126,7 +120,7 @@ export function Settings() {
             <h4 className="group-title">App installieren</h4>
             <div className="group">
               {installPrompt ? (
-                <Row title="Kreis auf diesem Gerät installieren" onClick={() => installPrompt.prompt()} />
+                <Row title="Auf diesem Gerät installieren" onClick={() => installPrompt.prompt()} />
               ) : (
                 <Row title="Zum Home-Bildschirm hinzufügen" detail={ios ? 'In Safari auf „Teilen“ tippen und „Zum Home-Bildschirm“ wählen.' : 'Im Browser-Menü „App installieren“ bzw. „Zum Startbildschirm hinzufügen“ wählen.'} />
               )}
@@ -141,8 +135,9 @@ export function Settings() {
             <Row danger title="Abmelden" onClick={() => setConfirmOut(true)} />
           )}
         </div>
-        <p className="version">Kreis 0.1 · Prototyp</p>
+        <p className="version">Version 0.2 · Prototyp</p>
       </div>
+      {skins && <SkinPicker onClose={() => setSkins(false)} />}
       {activityOpen && <ActivityEditor onClose={() => setActivityOpen(false)} />}
       {removing && <RemoveDevice device={removing} onClose={() => { setRemoving(null); void loadDevices(); }} />}
     </div>

@@ -23,12 +23,35 @@ export const SKINS = [
 export type Skin = (typeof SKINS)[number];
 
 const ICONS: Record<string, string> = { kimbo, notizen, kalender, wetter, fitness, musik, sounds, podcasts, rechner };
+// Where the preview runs as a real page, the choice is kept and the home-screen
+// name and symbol follow it. Inside a sandboxed viewer both are simply skipped.
+const remembered = (): string | null => {
+  try {
+    return new URLSearchParams(location.search).get('skin') ?? localStorage.getItem('kimbo.skin');
+  } catch {
+    return null;
+  }
+};
 let current: Skin = SKINS[0];
 
 export const currentSkin = (): Skin => current;
 export const skinIcon = (skin: Skin = current): string => `data:image/svg+xml,${encodeURIComponent(ICONS[skin.id])}`;
 
 export function applySkin(id?: string): Skin {
-  current = SKINS.find((s) => s.id === id) ?? current;
+  const wanted = id ?? remembered();
+  current = SKINS.find((s) => s.id === wanted) ?? current;
+  try {
+    localStorage.setItem('kimbo.skin', current.id);
+  } catch {
+    // no storage in a sandboxed viewer
+  }
+  const set = (selector: string, attr: string, value: string): void => document.querySelector(selector)?.setAttribute(attr, value);
+  if (document.querySelector('link[rel="apple-touch-icon"]')) {
+    document.title = current.name;
+    set('link[rel="manifest"]', 'href', `skins/${current.id}/manifest.webmanifest`);
+    set('link[rel="icon"]', 'href', `skins/${current.id}/icon.svg`);
+    set('link[rel="apple-touch-icon"]', 'href', `skins/${current.id}/icon-180.png`);
+    set('meta[name="apple-mobile-web-app-title"]', 'content', current.name);
+  }
   return current;
 }

@@ -91,6 +91,15 @@ npx vite build -c vite.demo.config.ts && node scripts/demo-page.mjs
 
 Die Beispielwelt liegt in `src/demo/`.
 
+## Demo auf den Home-Bildschirm
+
+`node scripts/demo-site.mjs` (nach dem Vorschau-Build) legt die Vorschau als
+kleine Webseite in `../docs` ab. Auf GitHub unter Settings → Pages als Quelle
+den Branch und den Ordner `/docs` wählen, dann ist sie unter
+`https://<name>.github.io/JARV/` erreichbar und lässt sich in Safari über
+Teilen → „Zum Home-Bildschirm“ wie eine App ablegen, auch getarnt. Es bleiben
+Beispieldaten: nichts wird gesendet.
+
 ## Auf dem Handy testen, ohne Server
 
 Kostenlos, nur mit einem Computer und Docker Desktop. Ein Cloudflare-Tunnel

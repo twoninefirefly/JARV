@@ -1,0 +1,28 @@
+#!/bin/sh
+# First-time server setup. Run once, from the deploy/ folder:  ./setup.sh chat.example.com
+set -eu
+cd "$(dirname "$0")"
+
+DOMAIN="${1:?usage: ./setup.sh your.domain}"
+if [ -f synapse/homeserver.yaml ]; then
+  echo "synapse/homeserver.yaml already exists - nothing to do." >&2
+  exit 1
+fi
+if [ ! -f ../dist/index.html ]; then
+  echo "Build the app first:  (cd .. && npm ci && npm run build)" >&2
+  exit 1
+fi
+
+printf 'DOMAIN=%s\n' "$DOMAIN" > .env
+mkdir -p synapse
+
+docker compose run --rm -e SYNAPSE_SERVER_NAME="$DOMAIN" -e SYNAPSE_REPORT_STATS=no synapse generate
+# The generated file is owned by the container's user.
+docker compose run --rm --user 0 --entrypoint sh synapse -c 'cat >> /data/homeserver.yaml' < kreis.yaml
+
+docker compose up -d
+echo
+echo "Server is starting. Next:"
+echo "  1. Create your admin account (pick a long password):"
+echo "     docker compose exec synapse register_new_matrix_user -c /data/homeserver.yaml -a http://localhost:8008"
+echo "  2. Create invitation links:  ./invite.sh"

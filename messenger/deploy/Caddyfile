@@ -1,0 +1,38 @@
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# Browsers may only ever talk to this site over HTTPS.
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		# The page may load code, styles and data from itself and nowhere else.
+		# No third-party scripts, no inline scripts, no embedding in other sites.
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Cross-Origin-Opener-Policy "same-origin"
+		Permissions-Policy "microphone=(self), camera=(), geolocation=(), payment=(), usb=()"
+		-Server
+	}
+
+	# Chat traffic. Everything in here is already encrypted by the app.
+	handle /_matrix/* {
+		reverse_proxy synapse:8008
+	}
+
+	# The admin interface is never reachable from the internet.
+	handle /_synapse/* {
+		respond 404
+	}
+
+	# The app itself.
+	handle {
+		root * /srv
+		@immutable path /assets/*
+		header @immutable Cache-Control "public, max-age=31536000, immutable"
+		@fresh path / /index.html /sw.js /manifest.webmanifest
+		header @fresh Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

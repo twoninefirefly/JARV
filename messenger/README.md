@@ -1,0 +1,108 @@
+# Kreis
+
+Ein privater Messenger nur für eingeladene Mitglieder. Web-App, die man sich
+ohne App Store aufs Handy oder den Rechner installiert. Alle Chats sind
+Ende-zu-Ende-verschlüsselt.
+
+Dieses Verzeichnis ist ein eigenständiges Projekt und hat mit dem Rest des
+Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
+
+## Was drin ist
+
+- Anmeldung nur mit Einladungscode, Einladungslinks mit Ablaufdatum
+- Einzel- und Gruppenchats, immer verschlüsselt
+- Fotos, Videos, Dateien und Sprachnachrichten, ebenfalls verschlüsselt
+- Antworten, Reaktionen, Bearbeiten, „Für alle löschen“
+- Haken für gesendet und gelesen, „schreibt …“, online / zuletzt online
+- Online-Status und Lesebestätigungen abschaltbar
+- Profilbild und Name, Gruppenbild, Mitglieder hinzufügen und entfernen
+- Blockieren, Chat löschen, Gruppe verlassen
+- Mehrere Geräte pro Konto, Geräte aus der Ferne abmelden
+- Wiederherstellungsschlüssel für neue Geräte, Zurücksetzen bei Verlust
+- Hell und dunkel nach Systemeinstellung, installierbar als App
+
+Noch nicht drin: Push-Mitteilungen bei geschlossener App, Sprach- und
+Videoanrufe, Nachrichtensuche, selbstlöschende Nachrichten, Stummschalten,
+Archiv.
+
+## Aufbau
+
+| Teil | Aufgabe |
+|---|---|
+| `src/` | Die App (React, TypeScript). `mx.ts` enthält alles, was mit dem Server spricht. |
+| Matrix-Server (Synapse) | Speichert Konten und verschlüsselte Nachrichten. Klartext sieht er nie. |
+| `deploy/` | Fertiges Paket für einen eigenen Server: Synapse, Caddy (HTTPS), Einladungs-Skript. |
+
+Die Verschlüsselung ist nicht selbst gebaut. Sie kommt aus der offiziellen
+Matrix-Bibliothek (`matrix-js-sdk` mit der auditierten Rust-Kryptografie
+vodozemac, Verfahren Olm/Megolm). Schlüssel gehen nur an Geräte, die ihr
+Besitzer mit dem Wiederherstellungsschlüssel bestätigt hat.
+
+## Lokal starten
+
+Die App braucht einen Matrix-Server. Für die Entwicklung reicht ein lokaler
+Synapse auf Port 8008, konfiguriert mit den Zeilen aus `deploy/kreis.yaml`.
+
+```sh
+npm ci
+npm run dev          # http://localhost:5199, leitet /_matrix an localhost:8008 weiter
+```
+
+Ein anderer Server: `KREIS_HOMESERVER=http://host:port npm run dev`.
+
+## Auf einen eigenen Server bringen
+
+Voraussetzungen: ein kleiner Linux-Server mit Docker (ab etwa 2 GB RAM), eine
+Domain, deren DNS auf den Server zeigt, und Node.js zum Bauen der App.
+
+```sh
+npm ci && npm run build
+cd deploy
+./setup.sh chat.deine-domain.de
+```
+
+Danach einmal das Admin-Konto anlegen und Einladungen erzeugen:
+
+```sh
+docker compose exec synapse register_new_matrix_user -c /data/homeserver.yaml -a http://localhost:8008
+./invite.sh          # ein Link, eine Anmeldung, 7 Tage gültig
+./invite.sh 5 2      # ein Link für 5 Anmeldungen, 2 Tage gültig
+```
+
+HTTPS-Zertifikate holt Caddy selbst. Von außen sind nur die Ports 80 und 443
+erreichbar.
+
+Stand der Prüfung: App, Serverkonfiguration (`kreis.yaml`), Einladungs-Skript
+und die Sicherheits-Header aus dem `Caddyfile` sind gegen einen echten Synapse
+getestet. `docker-compose.yml` und `setup.sh` selbst sind noch nicht auf einem
+Server gelaufen.
+
+## Sicherheit: was schützt, was du selbst tun musst
+
+Eingebaut:
+
+- Ende-zu-Ende-Verschlüsselung für Text, Medien und Sprachnachrichten
+- Neue Geräte lesen erst nach Eingabe des Wiederherstellungsschlüssels mit
+- Kein Kontakt zu anderen Servern, keine öffentlichen Räume, keine Gäste
+- Strenge Browser-Regeln (CSP): kein fremder Code, kein Einbetten in andere Seiten
+- Admin-Schnittstelle von außen gesperrt
+- Mitteilungen zeigen nie den Nachrichteninhalt
+
+Deine Aufgabe, alles ohne oder mit wenig Kosten:
+
+1. **Server-Zugang absichern.** SSH nur mit Schlüssel, Passwort-Login und Root-Login aus. Firewall auf 22, 80, 443.
+2. **Automatische Updates.** `unattended-upgrades` fürs System, einmal im Monat `docker compose pull && docker compose up -d`.
+3. **Hoster-Konto mit Zwei-Faktor.** Wer das Hoster-Konto übernimmt, übernimmt den Server.
+4. **Langes Admin-Passwort**, nur im Passwortmanager. Das Admin-Konto nicht zum Chatten benutzen.
+5. **Einladungen kurzlebig halten.** Ein Link pro Person, über einen anderen Kanal schicken.
+6. **Backups verschlüsseln.** Der Ordner `deploy/synapse/` enthält die Datenbank. Nachrichten darin sind verschlüsselt, Metadaten (wer mit wem, wann) nicht.
+7. **Mitglieder anleiten:** Wiederherstellungsschlüssel in den Passwortmanager, Gerätesperre aktiv, unbekannte Geräte in den Einstellungen abmelden.
+
+Grenzen, die du kennen solltest:
+
+- Eine Web-App bekommt ihren Code vom Server. Wer den Server übernimmt, kann
+  manipulierten Code ausliefern. Die Punkte 1 bis 3 sind deshalb die wichtigsten.
+- Der Server sieht Metadaten: Mitgliederliste, wer wann mit wem schreibt,
+  Dateigrößen, Profilbilder und Gruppennamen.
+- Es gab kein unabhängiges Sicherheits-Audit dieser App. Vor einem öffentlichen
+  Start gehört eines dazu.

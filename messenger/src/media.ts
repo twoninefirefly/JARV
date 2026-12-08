@@ -1,0 +1,106 @@
+// Media never leaves the device unencrypted: files are encrypted here, uploaded
+// as opaque bytes, and decrypted again only in the recipient's browser.
+import { useEffect, useState } from 'react';
+import { decryptAttachment, encryptAttachment, type IEncryptedFile } from 'matrix-encrypt-attachment';
+import { BASE, mx } from './mx';
+
+/** Encryption details of an attachment plus where its ciphertext is stored. */
+export type EncryptedFile = IEncryptedFile & { url: string };
+
+const cache = new Map<string, Promise<string>>();
+
+async function download(mxc: string, thumb?: number): Promise<Blob> {
+  const m = /^mxc:\/\/([^/]+)\/([^/?#]+)$/.exec(mxc);
+  if (!m) throw new Error('bad media address');
+  const path = thumb
+    ? `/_matrix/client/v1/media/thumbnail/${m[1]}/${m[2]}?width=${thumb}&height=${thumb}&method=crop`
+    : `/_matrix/client/v1/media/download/${m[1]}/${m[2]}`;
+  const res = await fetch(BASE + path, { headers: { Authorization: `Bearer ${mx().getAccessToken()}` } });
+  if (!res.ok) throw new Error(`media ${res.status}`);
+  return res.blob();
+}
+
+/** Plain media (profile pictures) as an object URL. */
+export function plainUrl(mxc: string, thumb = 192): Promise<string> {
+  const key = `${mxc}#${thumb}`;
+  let hit = cache.get(key);
+  if (!hit) {
+    hit = download(mxc, thumb).then((b) => URL.createObjectURL(b));
+    hit.catch(() => cache.delete(key));
+    cache.set(key, hit);
+  }
+  return hit;
+}
+
+/** Encrypted attachment, decrypted locally, as an object URL. */
+export function decryptedUrl(file: EncryptedFile, mimetype: string): Promise<string> {
+  const key = file.url;
+  let hit = cache.get(key);
+  if (!hit) {
+    hit = download(file.url)
+      .then((b) => b.arrayBuffer())
+      .then((buf) => decryptAttachment(buf, file))
+      .then((plain) => URL.createObjectURL(new Blob([plain], { type: safeType(mimetype) })));
+    hit.catch(() => cache.delete(key));
+    cache.set(key, hit);
+  }
+  return hit;
+}
+
+/** Only let harmless types render inline; everything else becomes a download. */
+function safeType(mimetype: string): string {
+  return /^(image\/(png|jpeg|gif|webp|avif|heic)|audio\/|video\/)/.test(mimetype) ? mimetype : 'application/octet-stream';
+}
+
+export function useUrl(load: (() => Promise<string>) | null, dep: string | undefined): string | undefined {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    let alive = true;
+    setUrl(undefined);
+    if (load && dep) load().then((u) => alive && setUrl(u), () => {});
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dep]);
+  return url;
+}
+
+export const MAX_UPLOAD = 50 * 1024 * 1024;
+
+async function imageSize(file: Blob): Promise<{ w: number; h: number } | undefined> {
+  try {
+    const bmp = await createImageBitmap(file);
+    const size = { w: bmp.width, h: bmp.height };
+    bmp.close();
+    return size;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Encrypt and upload a file, returning the message content that points at it. */
+export async function uploadEncrypted(file: Blob, name: string, extra: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  if (file.size > MAX_UPLOAD) throw new Error('Die Datei ist größer als 50 MB.');
+  const mimetype = file.type || 'application/octet-stream';
+  const { data, info } = await encryptAttachment(await file.arrayBuffer());
+  const { content_uri } = await mx().uploadContent(new Blob([data], { type: 'application/octet-stream' }), {
+    type: 'application/octet-stream',
+    includeFilename: false,
+  });
+  const msgtype = mimetype.startsWith('image/')
+    ? 'm.image'
+    : mimetype.startsWith('video/')
+      ? 'm.video'
+      : mimetype.startsWith('audio/')
+        ? 'm.audio'
+        : 'm.file';
+  const size = msgtype === 'm.image' ? await imageSize(file) : undefined;
+  return {
+    msgtype,
+    body: name,
+    info: { mimetype, size: file.size, ...size },
+    file: { ...info, url: content_uri },
+    ...extra,
+  };
+}

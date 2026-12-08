@@ -1,0 +1,613 @@
+// Everything that talks to the Matrix server lives here: sign-up, sign-in,
+// encryption setup, key recovery and the small helpers the screens use.
+import { useSyncExternalStore } from 'react';
+import {
+  ClientEvent,
+  EventType,
+  MatrixEventEvent,
+  Preset,
+  ReceiptType,
+  RoomEvent,
+  RoomMemberEvent,
+  RoomStateEvent,
+  SetPresence,
+  UserEvent,
+  createClient,
+  type MatrixClient,
+  type MatrixEvent,
+  type Room,
+} from 'matrix-js-sdk';
+import { CryptoEvent, OnlySignedDevicesIsolationMode } from 'matrix-js-sdk/lib/crypto-api';
+import { decodeRecoveryKey } from 'matrix-js-sdk/lib/crypto-api/recovery-key';
+
+/** Same origin in production; the dev server proxies /_matrix to the homeserver. */
+export const BASE: string = import.meta.env.VITE_HOMESERVER || window.location.origin;
+
+const SESSION_KEY = 'kreis.session';
+const SETTINGS_EVENT = 'app.kreis.settings';
+
+export type Phase =
+  | 'loading'
+  | 'auth'
+  | 'recovery-show' // fresh account: show the recovery key once
+  | 'recovery-setup' // signed in, but no key backup exists yet
+  | 'recovery-enter' // new device: ask for the recovery key
+  | 'ready';
+
+export type Settings = {
+  /** Others may see when I am online / was last online. */
+  showOnline: boolean;
+  /** Others may see that I have read their messages. */
+  readReceipts: boolean;
+  /** Show a system notification while the app is in the background. */
+  notifications: boolean;
+};
+
+type Session = { userId: string; deviceId: string; accessToken: string };
+
+export const app = {
+  phase: 'loading' as Phase,
+  client: null as MatrixClient | null,
+  /** Shown exactly once after sign-up, never stored. */
+  newRecoveryKey: '' as string,
+  settings: { showOnline: true, readReceipts: true, notifications: false } as Settings,
+  openRoomId: null as string | null,
+};
+
+// ---- tiny store ------------------------------------------------------------
+
+let version = 0;
+let scheduled = false;
+const subs = new Set<() => void>();
+
+/** Re-render everything that reads from the client. Coalesced to one pass. */
+export function bump(): void {
+  if (scheduled) return;
+  scheduled = true;
+  setTimeout(() => {
+    scheduled = false;
+    version++;
+    subs.forEach((f) => f());
+  }, 30);
+}
+
+export function useApp(): number {
+  return useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => subs.delete(f);
+    },
+    () => version,
+  );
+}
+
+export function mx(): MatrixClient {
+  if (!app.client) throw new Error('not signed in');
+  return app.client;
+}
+
+export function me(): string {
+  return mx().getUserId()!;
+}
+
+// ---- sign-up / sign-in -----------------------------------------------------
+
+export class AuthError extends Error {}
+
+function describe(errcode: string | undefined, fallback: string): string {
+  switch (errcode) {
+    case 'M_USER_IN_USE':
+      return 'Dieser Benutzername ist bereits vergeben.';
+    case 'M_INVALID_USERNAME':
+      return 'Der Benutzername darf nur Kleinbuchstaben, Ziffern und . _ - enthalten.';
+    case 'M_FORBIDDEN':
+      return 'Benutzername oder Passwort ist falsch.';
+    case 'M_UNAUTHORIZED':
+      return 'Der Einladungscode ist ungültig oder aufgebraucht.';
+    case 'M_WEAK_PASSWORD':
+      return 'Das Passwort ist zu schwach.';
+    case 'M_LIMIT_EXCEEDED':
+      return 'Zu viele Versuche. Bitte kurz warten.';
+    default:
+      return fallback;
+  }
+}
+
+async function post(path: string, body: unknown): Promise<{ status: number; json: any }> {
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new AuthError('Der Server ist nicht erreichbar.');
+  }
+  return { status: res.status, json: await res.json().catch(() => ({})) };
+}
+
+const deviceName = (): string => {
+  const ua = navigator.userAgent;
+  const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Web';
+  return `Kreis (${os})`;
+};
+
+export async function register(username: string, password: string, token: string, displayName: string): Promise<void> {
+  const base = { username, password, initial_device_display_name: deviceName() };
+  // Open a sign-up session, then answer each stage the server asks for.
+  let { status, json } = await post('/_matrix/client/v3/register', base);
+  for (let i = 0; status === 401 && json.session && i < 4; i++) {
+    const done: string[] = json.completed ?? [];
+    const flow: string[] = (json.flows ?? []).find((f: any) => f.stages?.includes('m.login.registration_token'))?.stages ??
+      json.flows?.[0]?.stages ?? [];
+    const next = flow.find((s) => !done.includes(s));
+    if (!next) break;
+    const auth =
+      next === 'm.login.registration_token'
+        ? { type: next, token: token.trim(), session: json.session }
+        : { type: next, session: json.session };
+    if (next !== 'm.login.registration_token' && next !== 'm.login.dummy') {
+      throw new AuthError('Der Server verlangt einen Anmeldeschritt, den diese App nicht kennt.');
+    }
+    ({ status, json } = await post('/_matrix/client/v3/register', { ...base, auth }));
+    if (status === 401 && json.errcode) throw new AuthError(describe(json.errcode, json.error ?? 'Registrierung fehlgeschlagen.'));
+  }
+  if (status !== 200) {
+    if (status === 403 && json.errcode === 'M_FORBIDDEN') throw new AuthError('Registrierung ist auf diesem Server nicht erlaubt.');
+    throw new AuthError(describe(json.errcode, json.error ?? 'Registrierung fehlgeschlagen.'));
+  }
+  const session: Session = { userId: json.user_id, deviceId: json.device_id, accessToken: json.access_token };
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  await start(session, password);
+  if (displayName.trim()) await mx().setDisplayName(displayName.trim()).catch(() => {});
+}
+
+export async function login(username: string, password: string): Promise<void> {
+  const { status, json } = await post('/_matrix/client/v3/login', {
+    type: 'm.login.password',
+    identifier: { type: 'm.id.user', user: username },
+    password,
+    initial_device_display_name: deviceName(),
+  });
+  if (status !== 200) throw new AuthError(describe(json.errcode, json.error ?? 'Anmeldung fehlgeschlagen.'));
+  const session: Session = { userId: json.user_id, deviceId: json.device_id, accessToken: json.access_token };
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  await start(session, password);
+}
+
+/** Sign out and wipe every trace of this account from the device. */
+export async function logout(): Promise<void> {
+  const client = app.client;
+  app.client = null;
+  app.phase = 'auth';
+  app.openRoomId = null;
+  secretStorageKey = null;
+  bump();
+  if (client) {
+    await client.logout(true).catch(() => {});
+    client.stopClient();
+    await client.clearStores().catch(() => {});
+  }
+  localStorage.removeItem(SESSION_KEY);
+}
+
+// ---- starting the client ---------------------------------------------------
+
+/** Held in memory only while it is needed to unlock or create the key backup. */
+let secretStorageKey: Uint8Array<ArrayBuffer> | null = null;
+let passwordForSetup: string | null = null;
+
+export async function boot(): Promise<void> {
+  const raw = localStorage.getItem(SESSION_KEY);
+  if (!raw) {
+    app.phase = 'auth';
+    bump();
+    return;
+  }
+  try {
+    await start(JSON.parse(raw) as Session);
+  } catch (e) {
+    console.error('could not resume session', e);
+    app.phase = 'auth';
+    bump();
+  }
+}
+
+async function start(session: Session, password?: string): Promise<void> {
+  passwordForSetup = password ?? null;
+  const client = createClient({
+    baseUrl: BASE,
+    accessToken: session.accessToken,
+    userId: session.userId,
+    deviceId: session.deviceId,
+    timelineSupport: true,
+    cryptoCallbacks: {
+      getSecretStorageKey: async ({ keys }) => {
+        if (!secretStorageKey) return null;
+        const id = Object.keys(keys)[0];
+        return [id, secretStorageKey];
+      },
+    },
+  });
+  app.client = client;
+
+  await client.initRustCrypto();
+  // Message keys go only to devices their owner has confirmed with the recovery
+  // key. A device slipped into an account from the server side gets nothing.
+  client.getCrypto()!.setDeviceIsolationMode(new OnlySignedDevicesIsolationMode());
+
+  client.on(ClientEvent.Sync, (state, _prev, data) => {
+    // The server no longer knows this login (signed out elsewhere, account removed).
+    if (state === 'ERROR' && (data?.error as any)?.errcode === 'M_UNKNOWN_TOKEN') void logout();
+    bump();
+  });
+  client.on(RoomEvent.Timeline, (ev, room, toStart) => {
+    bump();
+    if (!toStart && room) notify(ev, room);
+  });
+  for (const name of [
+    RoomEvent.Receipt,
+    RoomEvent.Redaction,
+    RoomEvent.LocalEchoUpdated,
+    RoomEvent.Name,
+    RoomEvent.MyMembership,
+    RoomEvent.UnreadNotifications,
+    ClientEvent.Room,
+    ClientEvent.DeleteRoom,
+    ClientEvent.AccountData,
+    RoomMemberEvent.Typing,
+    RoomMemberEvent.Name,
+    RoomStateEvent.Events,
+    RoomStateEvent.Members,
+    MatrixEventEvent.Decrypted,
+    MatrixEventEvent.Replaced,
+    UserEvent.Presence,
+    UserEvent.LastPresenceTs,
+    UserEvent.DisplayName,
+    UserEvent.AvatarUrl,
+  ] as const) {
+    client.on(name as any, bump);
+  }
+  client.on(RoomMemberEvent.Membership, (ev, member) => {
+    if (member.userId === session.userId && member.membership === 'invite') void acceptInvite(member.roomId, ev);
+  });
+  client.on(ClientEvent.AccountData, (ev) => {
+    if (ev.getType() === SETTINGS_EVENT) loadSettings();
+  });
+  // If the encryption identity was reset on another device, this one is no
+  // longer confirmed and must be unlocked with the new recovery key.
+  const recheck = async (): Promise<void> => {
+    if (app.phase !== 'ready' || app.client !== client) return;
+    const phase = await recoveryPhase(client);
+    if (phase !== 'ready' && app.phase === 'ready') {
+      app.phase = phase;
+      bump();
+    }
+  };
+  client.on(CryptoEvent.KeysChanged, () => void recheck());
+  client.on(CryptoEvent.DevicesUpdated, (users) => {
+    if (users.includes(session.userId)) void recheck();
+  });
+
+  const firstSync = new Promise<void>((resolve, reject) => {
+    const on = (state: string, _p: unknown, data?: { error?: any }): void => {
+      if (state === 'PREPARED' || state === 'SYNCING') {
+        client.off(ClientEvent.Sync, on as any);
+        resolve();
+      } else if (state === 'ERROR' && data?.error?.errcode === 'M_UNKNOWN_TOKEN') {
+        client.off(ClientEvent.Sync, on as any);
+        reject(new Error('session expired'));
+      }
+    };
+    client.on(ClientEvent.Sync, on as any);
+  });
+
+  const local = loadSettingsFromDisk();
+  await client.startClient({ lazyLoadMembers: true, initialSyncLimit: 30 });
+  // Applied before the first sync request leaves, so a hidden status never flickers to online.
+  if (!local.showOnline) await client.setSyncPresence(SetPresence.Offline);
+  await firstSync;
+
+  loadSettings();
+  await applyPresence();
+  for (const room of client.getRooms()) {
+    if (room.getMyMembership() === 'invite') void acceptInvite(room.roomId);
+  }
+
+  app.phase = await recoveryPhase(client);
+  if (app.phase === 'recovery-setup' && passwordForSetup) {
+    // Fresh account: create the backup right away and show the key once.
+    await setupRecovery(passwordForSetup);
+  }
+  bump();
+}
+
+// ---- key backup and recovery ----------------------------------------------
+
+async function recoveryPhase(client: MatrixClient): Promise<Phase> {
+  const crypto = client.getCrypto()!;
+  if (!(await client.secretStorage.hasKey())) return 'recovery-setup';
+  const status = await crypto.getDeviceVerificationStatus(client.getUserId()!, client.getDeviceId()!);
+  return status?.crossSigningVerified ? 'ready' : 'recovery-enter';
+}
+
+/**
+ * Create identity keys and an encrypted key backup; the new recovery key lands
+ * in app.newRecoveryKey. With `reset`, a lost key is replaced by a fresh
+ * identity: earlier messages stay unreadable, everything new works again.
+ */
+export async function setupRecovery(password: string, reset = false): Promise<void> {
+  const client = mx();
+  const crypto = client.getCrypto()!;
+  const key = await crypto.createRecoveryKeyFromPassphrase();
+  secretStorageKey = key.privateKey;
+  await crypto.bootstrapCrossSigning({
+    setupNewCrossSigning: reset,
+    authUploadDeviceSigningKeys: async (makeRequest) => {
+      await makeRequest({
+        type: 'm.login.password',
+        identifier: { type: 'm.id.user', user: client.getUserId()! },
+        password,
+      } as any);
+    },
+  });
+  await crypto.bootstrapSecretStorage({
+    createSecretStorageKey: async () => key,
+    setupNewSecretStorage: true,
+    setupNewKeyBackup: true,
+  });
+  passwordForSetup = null;
+  secretStorageKey = null;
+  app.newRecoveryKey = key.encodedPrivateKey ?? '';
+  app.phase = 'recovery-show';
+  bump();
+}
+
+export function confirmRecoveryKeySaved(): void {
+  app.newRecoveryKey = '';
+  app.phase = 'ready';
+  bump();
+}
+
+/** Unlock this device with the recovery key and fetch the old message keys. */
+export async function enterRecoveryKey(input: string): Promise<void> {
+  const client = mx();
+  const crypto = client.getCrypto()!;
+  let key: Uint8Array<ArrayBuffer>;
+  try {
+    key = decodeRecoveryKey(input.trim());
+  } catch {
+    throw new Error('Das ist kein gültiger Wiederherstellungsschlüssel.');
+  }
+  const keyId = await client.secretStorage.getDefaultKeyId();
+  const info = keyId ? (await client.secretStorage.getKey(keyId))?.[1] : null;
+  if (!info || !(await client.secretStorage.checkKey(key, info as any))) {
+    throw new Error('Der Wiederherstellungsschlüssel passt nicht zu diesem Konto.');
+  }
+  secretStorageKey = key;
+  try {
+    await crypto.bootstrapCrossSigning({});
+    await crypto.loadSessionBackupPrivateKeyFromSecretStorage();
+    await crypto.checkKeyBackupAndEnable();
+    await crypto.restoreKeyBackup().catch((e) => console.warn('backup restore', e));
+  } finally {
+    secretStorageKey = null;
+  }
+  app.phase = 'ready';
+  bump();
+}
+
+// ---- settings --------------------------------------------------------------
+
+function loadSettingsFromDisk(): Settings {
+  try {
+    return { ...app.settings, ...JSON.parse(localStorage.getItem('kreis.settings') ?? '{}') };
+  } catch {
+    return app.settings;
+  }
+}
+
+function loadSettings(): void {
+  const remote = app.client?.getAccountData(SETTINGS_EVENT as any)?.getContent() ?? {};
+  const local = loadSettingsFromDisk();
+  app.settings = {
+    showOnline: remote.showOnline ?? local.showOnline,
+    readReceipts: remote.readReceipts ?? local.readReceipts,
+    // Notification permission belongs to the device, not the account.
+    notifications: local.notifications && 'Notification' in window && Notification.permission === 'granted',
+  };
+  bump();
+}
+
+export async function saveSettings(patch: Partial<Settings>): Promise<void> {
+  app.settings = { ...app.settings, ...patch };
+  localStorage.setItem('kreis.settings', JSON.stringify(app.settings));
+  bump();
+  const { showOnline, readReceipts } = app.settings;
+  await mx().setAccountData(SETTINGS_EVENT as any, { showOnline, readReceipts } as any);
+  if ('showOnline' in patch) await applyPresence();
+}
+
+async function applyPresence(): Promise<void> {
+  const client = mx();
+  const hidden = !app.settings.showOnline;
+  await client.setSyncPresence(hidden ? SetPresence.Offline : undefined).catch(() => {});
+  await client.setPresence({ presence: hidden ? 'offline' : 'online' }).catch(() => {});
+}
+
+// ---- rooms -----------------------------------------------------------------
+
+const ENCRYPTION = { type: EventType.RoomEncryption, state_key: '', content: { algorithm: 'm.megolm.v1.aes-sha2' } };
+
+function directMap(): Record<string, string[]> {
+  return { ...(mx().getAccountData(EventType.Direct)?.getContent() ?? {}) } as Record<string, string[]>;
+}
+
+async function markDirect(userId: string, roomId: string): Promise<void> {
+  const map = directMap();
+  const list = new Set(map[userId] ?? []);
+  if (list.has(roomId)) return;
+  list.add(roomId);
+  map[userId] = [...list];
+  await mx().setAccountData(EventType.Direct, map as any);
+}
+
+/** The other person in a one-to-one chat, or null for a group. */
+export function dmPartner(room: Room): string | null {
+  for (const [userId, rooms] of Object.entries(directMap())) {
+    if (rooms.includes(room.roomId)) return userId;
+  }
+  return null;
+}
+
+/**
+ * Everyone on this server was invited personally, so chats open without a
+ * second "accept" step. Blocked people cannot invite at all.
+ */
+async function acceptInvite(roomId: string, inviteEvent?: MatrixEvent): Promise<void> {
+  const client = mx();
+  const invite = inviteEvent ?? client.getRoom(roomId)?.getMember(me())?.events.member;
+  const inviter = invite?.getSender();
+  const direct = Boolean(invite?.getContent().is_direct);
+  try {
+    await client.joinRoom(roomId);
+    if (direct && inviter) await markDirect(inviter, roomId);
+  } catch (e) {
+    console.warn('could not join', roomId, e);
+  }
+}
+
+export async function openDirectChat(userId: string): Promise<string> {
+  const client = mx();
+  for (const roomId of directMap()[userId] ?? []) {
+    const room = client.getRoom(roomId);
+    if (room && room.getMyMembership() === 'join' && room.getMember(userId)?.membership !== 'leave') return roomId;
+  }
+  const { room_id } = await client.createRoom({
+    is_direct: true,
+    invite: [userId],
+    preset: Preset.TrustedPrivateChat,
+    initial_state: [ENCRYPTION],
+  });
+  await markDirect(userId, room_id);
+  return room_id;
+}
+
+export async function createGroup(name: string, members: string[]): Promise<string> {
+  const { room_id } = await mx().createRoom({
+    name,
+    invite: members,
+    preset: Preset.PrivateChat,
+    initial_state: [ENCRYPTION],
+  });
+  return room_id;
+}
+
+/** Normalise "anna" or "@anna:server" to a full user id on this server. */
+export function toUserId(input: string): string {
+  const s = input.trim().toLowerCase();
+  if (s.startsWith('@') && s.includes(':')) return s;
+  return `@${s.replace(/^@/, '')}:${mx().getDomain()}`;
+}
+
+export function chatRooms(): Room[] {
+  return mx()
+    .getRooms()
+    .filter((r) => r.getMyMembership() === 'join')
+    .sort((a, b) => lastActivity(b) - lastActivity(a));
+}
+
+/** What appears in a chat. One-to-one chats show messages only, no membership noise. */
+export function isVisibleEvent(ev: MatrixEvent, direct: boolean): boolean {
+  const type = ev.getType();
+  if (ev.isRelation('m.replace')) return false;
+  if (type === EventType.RoomMessage || type === EventType.RoomMessageEncrypted) return true;
+  if (direct) return false;
+  if (type === EventType.RoomMember) {
+    // Joining always follows an invitation here, and that is already shown as "added".
+    const now = ev.getContent().membership;
+    return now !== 'join' && now !== ev.getPrevContent()?.membership;
+  }
+  return type === EventType.RoomName || type === EventType.RoomCreate;
+}
+
+export function lastVisibleEvent(room: Room): MatrixEvent | undefined {
+  const direct = dmPartner(room) !== null;
+  const events = room.getLiveTimeline().getEvents();
+  for (let i = events.length - 1; i >= 0; i--) {
+    const ev = events[i];
+    if (isVisibleEvent(ev, direct) && ev.getType() !== EventType.RoomCreate) return ev;
+  }
+  return undefined;
+}
+
+function lastActivity(room: Room): number {
+  return lastVisibleEvent(room)?.getTs() ?? room.getLastActiveTimestamp() ?? 0;
+}
+
+export function markRead(room: Room): void {
+  const events = room.getLiveTimeline().getEvents();
+  const last = [...events].reverse().find((e) => e.getId()?.startsWith('$'));
+  if (!last) return;
+  if (room.hasUserReadEvent(me(), last.getId()!) && room.getUnreadNotificationCount() === 0) return;
+  const type = app.settings.readReceipts ? ReceiptType.Read : ReceiptType.ReadPrivate;
+  void mx().sendReadReceipt(last, type).catch(() => {});
+}
+
+// ---- presence --------------------------------------------------------------
+
+/** "online", "zuletzt online …" or '' when nothing may be shown. */
+export function presenceLine(userId: string): string {
+  // Reciprocal, like the big messengers: hide yours and you do not see theirs.
+  if (!app.settings.showOnline) return '';
+  const user = mx().getUser(userId);
+  if (!user) return '';
+  if (user.presence === 'online' || user.currentlyActive) return 'online';
+  const ts = user.getLastActiveTs();
+  if (!ts) return '';
+  return `zuletzt online ${relativeDay(ts)}`;
+}
+
+export function isOnline(userId: string): boolean {
+  if (!app.settings.showOnline) return false;
+  const user = mx().getUser(userId);
+  return Boolean(user && (user.presence === 'online' || user.currentlyActive));
+}
+
+export function clock(ts: number): string {
+  return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+}
+
+export function dayLabel(ts: number): string {
+  const d = new Date(ts);
+  const today = new Date();
+  const days = Math.round((new Date(today.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86400000);
+  if (days === 0) return 'Heute';
+  if (days === 1) return 'Gestern';
+  if (days < 7) return d.toLocaleDateString('de-DE', { weekday: 'long' });
+  return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+function relativeDay(ts: number): string {
+  const label = dayLabel(ts);
+  if (label === 'Heute') return `heute um ${clock(ts)}`;
+  if (label === 'Gestern') return `gestern um ${clock(ts)}`;
+  return `am ${label}`;
+}
+
+// ---- notifications ---------------------------------------------------------
+
+function notify(ev: MatrixEvent, room: Room): void {
+  if (!app.settings.notifications || !document.hidden) return;
+  const type = ev.getType();
+  if (ev.getSender() === me() || (type !== EventType.RoomMessage && type !== EventType.RoomMessageEncrypted)) return;
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  // The lock screen shows who wrote, never what they wrote.
+  const n = new Notification(room.name, { body: 'Neue Nachricht', tag: room.roomId, icon: '/icon-192.png' });
+  n.onclick = () => {
+    window.focus();
+    app.openRoomId = room.roomId;
+    bump();
+  };
+}

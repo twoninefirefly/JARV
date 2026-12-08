@@ -1,0 +1,184 @@
+import { useEffect, useRef, useState } from 'react';
+import type { IMyDevice } from 'matrix-js-sdk';
+import { app, logout, me, mx, saveSettings, useApp } from '../mx';
+import { Avatar, Row, Sheet, Toggle } from './bits';
+import { blocked, setBlocked } from './Info';
+
+let installPrompt: any = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+});
+
+export function Settings() {
+  useApp();
+  const client = mx();
+  const user = client.getUser(me());
+  const picker = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState(user?.displayName ?? '');
+  const [devices, setDevices] = useState<IMyDevice[]>([]);
+  const [removing, setRemoving] = useState<IMyDevice | null>(null);
+  const [confirmOut, setConfirmOut] = useState(false);
+  const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+  const ios = /iPhone|iPad/.test(navigator.userAgent);
+
+  const loadDevices = () => client.getDevices().then((r) => setDevices(r.devices), () => {});
+  useEffect(() => {
+    void loadDevices();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => setName(user?.displayName ?? ''), [user?.displayName]);
+
+  const s = app.settings;
+  return (
+    <div className="list-view">
+      <header className="list-head glass">
+        <div className="list-head-row"><h1>Einstellungen</h1></div>
+      </header>
+      <div className="list-scroll settings">
+        <div className="profile-head">
+          <button className="avatar-edit" onClick={() => picker.current?.click()} aria-label="Profilbild ändern">
+            <Avatar id={me()} name={user?.displayName ?? me()} mxc={user?.avatarUrl} size={104} />
+            <span>Bearbeiten</span>
+          </button>
+          <input
+            ref={picker}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              const { content_uri } = await client.uploadContent(f, { type: f.type });
+              await client.setAvatarUrl(content_uri);
+            }}
+          />
+          <input
+            className="title-input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => name.trim() && name.trim() !== user?.displayName && void client.setDisplayName(name.trim())}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            aria-label="Dein Name"
+          />
+          <p>{me().slice(1).split(':')[0]}</p>
+        </div>
+
+        <h4 className="group-title">Privatsphäre</h4>
+        <div className="group">
+          <Row title="Online-Status zeigen" detail="Wenn aus, siehst du auch den Status anderer nicht." right={<Toggle label="Online-Status zeigen" on={s.showOnline} onChange={(v) => void saveSettings({ showOnline: v })} />} />
+          <Row title="Lesebestätigungen" detail="Andere sehen, wann du ihre Nachrichten gelesen hast." right={<Toggle label="Lesebestätigungen" on={s.readReceipts} onChange={(v) => void saveSettings({ readReceipts: v })} />} />
+        </div>
+
+        <h4 className="group-title">Mitteilungen</h4>
+        <div className="group">
+          <Row
+            title="Mitteilungen bei neuen Nachrichten"
+            detail="Solange die App geöffnet oder im Hintergrund ist. Der Inhalt wird nie angezeigt."
+            right={
+              <Toggle
+                label="Mitteilungen"
+                on={s.notifications}
+                onChange={async (v) => {
+                  if (v && 'Notification' in window && (await Notification.requestPermission()) !== 'granted') return;
+                  void saveSettings({ notifications: v && 'Notification' in window });
+                }}
+              />
+            }
+          />
+        </div>
+
+        <h4 className="group-title">Sicherheit</h4>
+        <div className="group">
+          <Row title="Dieses Gerät ist bestätigt" detail="Nachrichten gehen nur an Geräte, die mit dem Wiederherstellungsschlüssel bestätigt wurden. Deine Schlüssel sind verschlüsselt gesichert." />
+        </div>
+
+        <h4 className="group-title">Angemeldete Geräte</h4>
+        <div className="group">
+          {devices.map((d) => (
+            <Row
+              key={d.device_id}
+              title={d.display_name || d.device_id}
+              detail={d.device_id === client.getDeviceId() ? 'Dieses Gerät' : d.last_seen_ts ? `Zuletzt aktiv ${new Date(d.last_seen_ts).toLocaleDateString('de-DE')}` : 'Anderes Gerät'}
+              right={d.device_id === client.getDeviceId() ? <span /> : <button className="link danger" onClick={() => setRemoving(d)}>Abmelden</button>}
+            />
+          ))}
+        </div>
+
+        {blocked().length > 0 && (
+          <>
+            <h4 className="group-title">Blockiert</h4>
+            <div className="group">
+              {blocked().map((u) => <Row key={u} title={u.slice(1).split(':')[0]} right={<button className="link" onClick={() => void setBlocked(u, false)}>Aufheben</button>} />)}
+            </div>
+          </>
+        )}
+
+        {!standalone && (
+          <>
+            <h4 className="group-title">App installieren</h4>
+            <div className="group">
+              {installPrompt ? (
+                <Row title="Kreis auf diesem Gerät installieren" onClick={() => installPrompt.prompt()} />
+              ) : (
+                <Row title="Zum Home-Bildschirm hinzufügen" detail={ios ? 'In Safari auf „Teilen“ tippen und „Zum Home-Bildschirm“ wählen.' : 'Im Browser-Menü „App installieren“ bzw. „Zum Startbildschirm hinzufügen“ wählen.'} />
+              )}
+            </div>
+          </>
+        )}
+
+        <div className="group">
+          {confirmOut ? (
+            <Row danger title="Wirklich abmelden? Ohne Wiederherstellungsschlüssel sind alte Nachrichten danach nicht mehr lesbar." onClick={() => void logout()} />
+          ) : (
+            <Row danger title="Abmelden" onClick={() => setConfirmOut(true)} />
+          )}
+        </div>
+        <p className="version">Kreis 0.1 · Prototyp</p>
+      </div>
+      {removing && <RemoveDevice device={removing} onClose={() => { setRemoving(null); void loadDevices(); }} />}
+    </div>
+  );
+}
+
+function RemoveDevice({ device, onClose }: { device: IMyDevice; onClose: () => void }) {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    const client = mx();
+    try {
+      await client.deleteDevice(device.device_id);
+      onClose();
+    } catch (first: any) {
+      const session = first?.data?.session;
+      try {
+        await client.deleteDevice(device.device_id, {
+          type: 'm.login.password',
+          identifier: { type: 'm.id.user', user: me() },
+          password,
+          session,
+        } as any);
+        onClose();
+      } catch {
+        setError('Das Passwort stimmt nicht.');
+        setBusy(false);
+      }
+    }
+  };
+  return (
+    <Sheet title="Gerät abmelden" onClose={onClose}>
+      <form onSubmit={submit}>
+        <p className="lead">„{device.display_name || device.device_id}“ wird abgemeldet und kann danach keine neuen Nachrichten mehr lesen.</p>
+        <div className="field-group">
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Dein Passwort" autoComplete="current-password" autoFocus required />
+        </div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="primary danger" disabled={busy}>Gerät abmelden</button>
+      </form>
+    </Sheet>
+  );
+}

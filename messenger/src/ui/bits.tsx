@@ -1,0 +1,106 @@
+import { useEffect, type ReactNode } from 'react';
+import { plainUrl, useUrl } from '../media';
+
+const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+const svg = (children: ReactNode, size = 24) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+    {children}
+  </svg>
+);
+
+export const Icon = {
+  back: () => svg(<path d="M15 5l-7 7 7 7" />, 26),
+  compose: () => svg(<><path d="M12 5H7a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3v-5" /><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z" /></>),
+  plus: () => svg(<path d="M12 5v14M5 12h14" />),
+  send: () => svg(<path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" />),
+  mic: () => svg(<><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>),
+  close: () => svg(<path d="M6 6l12 12M18 6L6 18" />, 20),
+  search: () => svg(<><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></>, 18),
+  chats: () => svg(<path d="M12 4c-4.7 0-8.5 3.1-8.5 7 0 2.1 1.1 4 2.9 5.300L5.500 20l4-1.500c.8.2 1.600.300 2.500.300 4.700 0 8.500-3.100 8.500-7S16.700 4 12 4z" />),
+  settings: () => svg(<><circle cx="12" cy="12" r="3.200" /><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100" /></>),
+  lock: () => svg(<><rect x="5" y="11" width="14" height="9" rx="2.500" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>, 14),
+  play: () => <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.500v13a1 1 0 0 0 1.500.900l10.500-6.500a1 1 0 0 0 0-1.700L9.500 4.600A1 1 0 0 0 8 5.500z" /></svg>,
+  pause: () => <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z" /></svg>,
+  file: () => svg(<><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></>),
+  chevron: () => svg(<path d="M9 6l6 6-6 6" />, 16),
+  trash: () => svg(<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />, 20),
+  check: () => svg(<path d="M5 12.500l4.500 4.500L19 7.500" />, 20),
+};
+
+/** One tick: sent. Two ticks: read. */
+export function Ticks({ state }: { state: 'sending' | 'sent' | 'read' | 'failed' }) {
+  if (state === 'sending') {
+    return (
+      <svg className="ticks" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.600" strokeLinecap="round" aria-label="wird gesendet">
+        <circle cx="8" cy="8" r="6" />
+        <path d="M8 4.500V8l2.200 1.500" />
+      </svg>
+    );
+  }
+  if (state === 'failed') return <span className="ticks failed" aria-label="nicht gesendet">!</span>;
+  return (
+    <svg className={`ticks ${state}`} width="18" height="12" viewBox="0 0 20 12" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-label={state === 'read' ? 'gelesen' : 'gesendet'}>
+      <path d="M1.500 6.500l3.500 3.500 7-8.500" />
+      {state === 'read' && <path d="M8.500 9l1 1 7-8.500" />}
+    </svg>
+  );
+}
+
+const PALETTE = ['#ff9f0a', '#ff375f', '#bf5af2', '#5e5ce6', '#0a84ff', '#64d2ff', '#30d158', '#ac8e68'];
+export function colorFor(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+
+export function Avatar({ id, name, mxc, size = 48, online }: { id: string; name: string; mxc?: string | null; size?: number; online?: boolean }) {
+  const url = useUrl(mxc ? () => plainUrl(mxc, size > 96 ? 320 : 192) : null, mxc ?? undefined);
+  const initials = name.replace(/^[@#]/, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('');
+  return (
+    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.38, background: url ? undefined : colorFor(id) }}>
+      {url ? <img src={url} alt="" /> : initials || '?'}
+      {online && <i className="online-dot" />}
+    </span>
+  );
+}
+
+export function Sheet({ title, onClose, children, action }: { title: string; onClose: () => void; children: ReactNode; action?: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="sheet" role="dialog" aria-label={title}>
+        <header className="sheet-head">
+          <button className="round-btn" onClick={onClose} aria-label="Schließen"><Icon.close /></button>
+          <h2>{title}</h2>
+          <span className="sheet-action">{action}</span>
+        </header>
+        <div className="sheet-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button role="switch" aria-checked={on} aria-label={label} className={`toggle ${on ? 'on' : ''}`} onClick={() => onChange(!on)}>
+      <i />
+    </button>
+  );
+}
+
+export function Row({ title, detail, right, onClick, danger }: { title: ReactNode; detail?: ReactNode; right?: ReactNode; onClick?: () => void; danger?: boolean }) {
+  const Tag = onClick ? 'button' : 'div';
+  return (
+    <Tag className={`row ${danger ? 'danger' : ''}`} onClick={onClick}>
+      <span className="row-text">
+        <span className="row-title">{title}</span>
+        {detail && <span className="row-detail">{detail}</span>}
+      </span>
+      {right ?? (onClick && !danger ? <span className="row-chevron"><Icon.chevron /></span> : null)}
+    </Tag>
+  );
+}

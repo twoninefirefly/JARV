@@ -1,0 +1,79 @@
+import { useEffect, useState } from 'react';
+import { app, bump, mx, useApp } from '../mx';
+import { Auth, RecoveryEnter, RecoverySetup, RecoveryShow } from './Auth';
+import { ChatList } from './ChatList';
+import { ChatView } from './ChatView';
+import { Settings } from './Settings';
+import { Icon } from './bits';
+
+export function openChat(roomId: string): void {
+  if (app.openRoomId === roomId) return;
+  // One history entry per open chat, so the phone's back gesture closes it.
+  if (app.openRoomId) history.replaceState({ chat: roomId }, '');
+  else history.pushState({ chat: roomId }, '');
+  app.openRoomId = roomId;
+  bump();
+}
+
+export function closeChat(): void {
+  if (history.state?.chat) history.back();
+  else {
+    app.openRoomId = null;
+    bump();
+  }
+}
+
+export function App() {
+  useApp();
+  const [tab, setTab] = useState<'chats' | 'settings'>('chats');
+
+  useEffect(() => {
+    const onPop = () => {
+      app.openRoomId = null;
+      bump();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  switch (app.phase) {
+    case 'loading':
+      return (
+        <div className="splash">
+          <img src="/icon.svg" alt="" />
+          <span className="spinner" />
+        </div>
+      );
+    case 'auth':
+      return <Auth />;
+    case 'recovery-show':
+      return <RecoveryShow />;
+    case 'recovery-setup':
+      return <RecoverySetup />;
+    case 'recovery-enter':
+      return <RecoveryEnter />;
+  }
+
+  const room = app.openRoomId ? mx().getRoom(app.openRoomId) : null;
+  return (
+    <div className={`shell ${room ? 'has-chat' : ''}`}>
+      <aside className="pane-list">
+        {tab === 'chats' ? <ChatList /> : <Settings />}
+        <nav className="tabbar glass">
+          <button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}><Icon.chats /><span>Chats</span></button>
+          <button className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}><Icon.settings /><span>Einstellungen</span></button>
+        </nav>
+      </aside>
+      <main className="pane-chat">
+        {room ? (
+          <ChatView key={room.roomId} room={room} />
+        ) : (
+          <div className="empty-chat">
+            <img src="/icon.svg" alt="" />
+            <p>Wähle einen Chat aus oder beginne einen neuen.</p>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

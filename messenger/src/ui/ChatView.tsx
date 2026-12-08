@@ -1,0 +1,579 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Direction, EventStatus, EventType, RelationType, type MatrixEvent, type Room } from 'matrix-js-sdk';
+import { bump, clock, dayLabel, dmPartner, isVisibleEvent, markRead, me, mx, presenceLine, useApp } from '../mx';
+import { decryptedUrl, uploadEncrypted, useUrl, type EncryptedFile } from '../media';
+import { Avatar, Icon, Ticks, colorFor } from './bits';
+import { roomAvatar, senderName, summarize, systemLine, tickState } from './ChatList';
+import { closeChat } from './App';
+import { ChatInfo } from './Info';
+
+const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const drafts = new Map<string, string>();
+
+type Menu = { ev: MatrixEvent; x: number; y: number };
+
+export function ChatView({ room }: { room: Room }) {
+  useApp();
+  const partner = dmPartner(room);
+  const events = room.getLiveTimeline().getEvents().filter((ev) => isVisibleEvent(ev, partner !== null));
+  const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const fromBottom = useRef(0);
+  const prepending = useRef(false);
+  const [info, setInfo] = useState(false);
+  const [reply, setReply] = useState<MatrixEvent | null>(null);
+  const [editing, setEditing] = useState<MatrixEvent | null>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [viewer, setViewer] = useState<string | null>(null);
+
+  const last = events[events.length - 1];
+  const lastKey = last ? last.getId() ?? last.getTxnId() : '';
+
+  const loadOlder = async () => {
+    if (prepending.current || !room.getLiveTimeline().getPaginationToken(Direction.Backward)) return;
+    prepending.current = true;
+    await mx().scrollback(room, 40).catch(() => {});
+    bump();
+    setTimeout(() => (prepending.current = false), 400);
+  };
+
+  // Keep the view pinned to the newest message, and keep the reading position
+  // when older messages are added above or pictures finish loading.
+  useLayoutEffect(() => {
+    const el = scroller.current!;
+    const pin = () => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+      else if (prepending.current) el.scrollTop = el.scrollHeight - fromBottom.current;
+    };
+    pin();
+    const ro = new ResizeObserver(pin);
+    ro.observe(content.current!);
+    ro.observe(el);
+    if (el.scrollHeight <= el.clientHeight + 40) void loadOlder();
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const read = () => !document.hidden && markRead(room);
+    read();
+    document.addEventListener('visibilitychange', read);
+    return () => document.removeEventListener('visibilitychange', read);
+  }, [room, lastKey]);
+
+  const onScroll = () => {
+    const el = scroller.current!;
+    fromBottom.current = el.scrollHeight - el.scrollTop;
+    stick.current = fromBottom.current - el.clientHeight < 80;
+    if (el.scrollTop < 160) void loadOlder();
+  };
+
+  const typing = room.currentState.getMembers().filter((m) => m.typing && m.userId !== me());
+  const subtitle = typing.length
+    ? partner
+      ? 'schreibt …'
+      : `${typing.map((m) => m.name).join(', ')} schreibt …`
+    : partner
+      ? presenceLine(partner)
+      : `${room.getJoinedMemberCount()} Mitglieder`;
+  const av = roomAvatar(room);
+
+  const rows: ReactNode[] = [];
+  events.forEach((ev, i) => {
+    const prev = events[i - 1];
+    const next = events[i + 1];
+    const newDay = !prev || dayLabel(prev.getTs()) !== dayLabel(ev.getTs());
+    if (newDay) rows.push(<div className="day" key={`d${ev.getTs()}`}><span>{dayLabel(ev.getTs())}</span></div>);
+    const key = ev.getTxnId() ?? ev.getId()!;
+    if (!isMessage(ev)) {
+      const line = systemLine(room, ev);
+      if (line) rows.push(<div className="sys" key={key}><span>{line}</span></div>);
+      return;
+    }
+    const mine = ev.getSender() === me();
+    const first = newDay || !prev || !isMessage(prev) || prev.getSender() !== ev.getSender();
+    const lastOfRun = !next || !isMessage(next) || next.getSender() !== ev.getSender() || dayLabel(next.getTs()) !== dayLabel(ev.getTs());
+    rows.push(
+      <Message
+        key={key}
+        room={room}
+        ev={ev}
+        mine={mine}
+        first={first}
+        last={lastOfRun}
+        group={!partner}
+        onMenu={(x, y) => setMenu({ ev, x, y })}
+        onView={setViewer}
+      />,
+    );
+  });
+
+  return (
+    <div className="chat">
+      <header className="chat-head glass">
+        <button className="round-btn back" onClick={closeChat} aria-label="Zurück"><Icon.back /></button>
+        <button className="chat-head-main" onClick={() => setInfo(true)}>
+          <Avatar id={av.id} name={room.name} mxc={av.mxc} size={38} />
+          <span className="chat-head-text">
+            <span className="chat-head-name">{room.name}</span>
+            {subtitle && <span className={`chat-head-sub ${typing.length ? 'typing' : ''}`}>{subtitle}</span>}
+          </span>
+        </button>
+      </header>
+
+      <div className="messages" ref={scroller} onScroll={onScroll}>
+        <div className="messages-inner" ref={content}>
+          <div className="e2e-note"><Icon.lock /> Nachrichten sind Ende-zu-Ende-verschlüsselt. Nur die Teilnehmenden können sie lesen.</div>
+          {rows}
+        </div>
+      </div>
+
+      <Composer
+        room={room}
+        reply={reply}
+        editing={editing}
+        onDone={() => {
+          setReply(null);
+          setEditing(null);
+          stick.current = true;
+        }}
+      />
+
+      {menu && (
+        <MessageMenu
+          room={room}
+          menu={menu}
+          onClose={() => setMenu(null)}
+          onReply={() => {
+            setEditing(null);
+            setReply(menu.ev);
+          }}
+          onEdit={() => {
+            setReply(null);
+            setEditing(menu.ev);
+          }}
+        />
+      )}
+      {viewer && (
+        <div className="viewer" onClick={() => setViewer(null)}>
+          <img src={viewer} alt="" />
+          <button className="round-btn glass" aria-label="Schließen"><Icon.close /></button>
+        </div>
+      )}
+      {info && <ChatInfo room={room} onClose={() => setInfo(false)} />}
+    </div>
+  );
+}
+
+function isMessage(ev: MatrixEvent): boolean {
+  const t = ev.getType();
+  return t === EventType.RoomMessage || t === EventType.RoomMessageEncrypted;
+}
+
+// ---- one message -----------------------------------------------------------
+
+function Message({ room, ev, mine, first, last, group, onMenu, onView }: {
+  room: Room; ev: MatrixEvent; mine: boolean; first: boolean; last: boolean; group: boolean;
+  onMenu: (x: number, y: number) => void; onView: (url: string) => void;
+}) {
+  const press = useRef<number>(0);
+  const c = ev.getContent();
+  const deleted = ev.isRedacted();
+  const media = !deleted && (c.msgtype === 'm.image' || c.msgtype === 'm.video');
+  const sender = ev.getSender()!;
+  const replyTo = !deleted && ev.replyEventId ? room.findEventById(ev.replyEventId) : undefined;
+  const reactions = deleted || !ev.getId()
+    ? []
+    : room.relations.getChildEventsForEvent(ev.getId()!, RelationType.Annotation, EventType.Reaction)?.getSortedAnnotationsByKey() ?? [];
+
+  return (
+    <div className={`msg ${mine ? 'mine' : 'theirs'} ${first ? 'first' : ''} ${last ? 'last' : ''}`}>
+      {group && !mine && <span className="msg-avatar">{last && <Avatar id={sender} name={senderName(room, sender)} mxc={room.getMember(sender)?.getMxcAvatarUrl()} size={28} />}</span>}
+      <div className="msg-col">
+        <div
+          className={`bubble ${media ? 'media' : ''} ${deleted ? 'is-deleted' : ''}`}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            onMenu(e.clientX, e.clientY);
+          }}
+          onTouchStart={(e) => {
+            const t = e.touches[0];
+            const { clientX, clientY } = t;
+            press.current = window.setTimeout(() => onMenu(clientX, clientY), 420);
+          }}
+          onTouchMove={() => clearTimeout(press.current)}
+          onTouchEnd={() => clearTimeout(press.current)}
+        >
+          {group && !mine && first && <span className="msg-sender" style={{ color: colorFor(sender) }}>{senderName(room, sender)}</span>}
+          {replyTo && (
+            <span className="quote">
+              <b>{replyTo.getSender() === me() ? 'Du' : senderName(room, replyTo.getSender()!)}</b>
+              <span>{summarize(room, replyTo)}</span>
+            </span>
+          )}
+          <Body ev={ev} onView={onView} />
+          <span className="meta">
+            {!deleted && ev.replacingEventId() && <span>bearbeitet</span>}
+            <span>{clock(ev.getTs())}</span>
+            {mine && !deleted && <Ticks state={tickState(room, ev)} />}
+          </span>
+        </div>
+        {reactions.length > 0 && (
+          <div className="reactions">
+            {reactions.map(([key, set]) => {
+              const own = [...set].some((r) => r.getSender() === me());
+              return (
+                <button key={key} className={`reaction ${own ? 'own' : ''}`} onClick={() => void toggleReaction(room, ev, key)}>
+                  <span>{key}</span>
+                  {set.size > 1 && <b>{set.size}</b>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+async function toggleReaction(room: Room, ev: MatrixEvent, key: string): Promise<void> {
+  const id = ev.getId();
+  if (!id) return;
+  const rel = room.relations.getChildEventsForEvent(id, RelationType.Annotation, EventType.Reaction);
+  const existing = [...(rel?.getRelations() ?? [])].find((r) => r.getSender() === me() && r.getRelation()?.key === key && !r.isRedacted());
+  if (existing?.getId()) await mx().redactEvent(room.roomId, existing.getId()!);
+  else await mx().sendEvent(room.roomId, EventType.Reaction, { 'm.relates_to': { rel_type: RelationType.Annotation, event_id: id, key } });
+  bump();
+}
+
+function Body({ ev, onView }: { ev: MatrixEvent; onView: (url: string) => void }) {
+  if (ev.isRedacted()) return <span className="muted-text">Diese Nachricht wurde gelöscht</span>;
+  if (ev.getType() === EventType.RoomMessageEncrypted) {
+    return <span className="muted-text">{ev.isDecryptionFailure() ? 'Diese Nachricht kann auf diesem Gerät nicht entschlüsselt werden' : 'Wird entschlüsselt …'}</span>;
+  }
+  const c = ev.getContent();
+  const file = c.file as EncryptedFile | undefined;
+  const mimetype = String(c.info?.mimetype ?? '');
+  if (file && c.msgtype === 'm.image') return <ImageBody file={file} mimetype={mimetype} w={c.info?.w} h={c.info?.h} onView={onView} />;
+  if (file && c.msgtype === 'm.video') return <VideoBody file={file} mimetype={mimetype} />;
+  if (file && c.msgtype === 'm.audio') return <AudioBody file={file} mimetype={mimetype} duration={Number(c.info?.duration) || 0} />;
+  if (file) return <FileBody file={file} name={String(c.body ?? 'Datei')} size={Number(c.info?.size) || 0} />;
+  const text = String(c.body ?? '');
+  const big = /^(\p{Extended_Pictographic}️?‍?){1,3}$/u.test(text.trim());
+  return <span className={`text ${big ? 'big' : ''}`}>{linkify(text)}</span>;
+}
+
+/** Plain text only. Links are the one thing that becomes clickable. */
+function linkify(text: string): ReactNode[] {
+  return text.split(/(https?:\/\/[^\s<>"']+)/g).map((part, i) =>
+    i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer nofollow">{part}</a> : part,
+  );
+}
+
+function ImageBody({ file, mimetype, w, h, onView }: { file: EncryptedFile; mimetype: string; w?: number; h?: number; onView: (url: string) => void }) {
+  const url = useUrl(() => decryptedUrl(file, mimetype), file.url);
+  const ratio = w && h ? `${w} / ${h}` : '4 / 3';
+  return (
+    <span className="media-box" style={{ aspectRatio: ratio, width: w && h ? Math.min(280, Math.max(140, (260 * w) / h)) : 240 }}>
+      {url ? <img src={url} alt="Foto" onClick={() => onView(url)} /> : <span className="spinner" />}
+    </span>
+  );
+}
+
+function VideoBody({ file, mimetype }: { file: EncryptedFile; mimetype: string }) {
+  const [want, setWant] = useState(false);
+  const url = useUrl(want ? () => decryptedUrl(file, mimetype) : null, want ? file.url : undefined);
+  return (
+    <span className="media-box" style={{ aspectRatio: '16 / 10', width: 260 }}>
+      {url ? <video src={url} controls autoPlay playsInline /> : (
+        <button className="video-play" onClick={() => setWant(true)} aria-label="Video laden">{want ? <span className="spinner" /> : <Icon.play />}</button>
+      )}
+    </span>
+  );
+}
+
+const mmss = (ms: number): string => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+function AudioBody({ file, mimetype, duration }: { file: EncryptedFile; mimetype: string; duration: number }) {
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [pos, setPos] = useState(0);
+  useEffect(() => () => audio.current?.pause(), []);
+
+  const toggle = async () => {
+    if (!audio.current) {
+      const a = new Audio(await decryptedUrl(file, mimetype));
+      a.ontimeupdate = () => setPos(a.currentTime * 1000);
+      a.onended = () => {
+        setPlaying(false);
+        setPos(0);
+      };
+      audio.current = a;
+    }
+    const a = audio.current;
+    if (a.paused) {
+      await a.play().catch(() => {});
+      setPlaying(!a.paused);
+    } else {
+      a.pause();
+      setPlaying(false);
+    }
+  };
+  const total = duration || (audio.current && isFinite(audio.current.duration) ? audio.current.duration * 1000 : 0);
+  return (
+    <span className="audio">
+      <button className="audio-btn" onClick={() => void toggle()} aria-label={playing ? 'Pause' : 'Abspielen'}>{playing ? <Icon.pause /> : <Icon.play />}</button>
+      <span className="audio-bar"><i style={{ width: total ? `${Math.min(100, (pos / total) * 100)}%` : '0%' }} /></span>
+      <span className="audio-time">{mmss(playing || pos ? pos : total)}</span>
+    </span>
+  );
+}
+
+function FileBody({ file, name, size }: { file: EncryptedFile; name: string; size: number }) {
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const url = await decryptedUrl(file, 'application/octet-stream');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const kb = size / 1024;
+  return (
+    <button className="file" onClick={() => void save()}>
+      <span className="file-icon">{busy ? <span className="spinner" /> : <Icon.file />}</span>
+      <span className="row-text">
+        <span className="row-title">{name}</span>
+        <span className="row-detail">{kb > 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(kb))} KB`}</span>
+      </span>
+    </button>
+  );
+}
+
+// ---- long-press menu -------------------------------------------------------
+
+function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; menu: Menu; onClose: () => void; onReply: () => void; onEdit: () => void }) {
+  const { ev } = menu;
+  const mine = ev.getSender() === me();
+  const c = ev.getContent();
+  const sent = Boolean(ev.getId()?.startsWith('$')) && !ev.status;
+  const failed = ev.status === EventStatus.NOT_SENT;
+  const isText = ev.getType() === EventType.RoomMessage && (c.msgtype === 'm.text' || !c.msgtype) && !ev.isRedacted();
+  // In a group, admins may remove anyone's message; in a one-to-one chat only your own.
+  const canDelete = sent && !ev.isRedacted() && (mine || (!dmPartner(room) && room.currentState.maySendRedactionForEvent(ev, me())));
+  const run = (f: () => unknown) => () => {
+    onClose();
+    void Promise.resolve(f()).catch((e) => console.warn(e));
+  };
+  const left = Math.min(Math.max(12, menu.x - 130), window.innerWidth - 272);
+  const top = Math.min(Math.max(12, menu.y - 60), window.innerHeight - 330);
+  return (
+    <div className="menu-backdrop" onClick={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())}>
+      <div className="menu-wrap" style={{ left, top }} onClick={(e) => e.stopPropagation()}>
+        {sent && !ev.isRedacted() && (
+          <div className="menu-reactions glass">
+            {QUICK.map((k) => <button key={k} onClick={run(() => toggleReaction(room, ev, k))}>{k}</button>)}
+          </div>
+        )}
+        <div className="menu glass" role="menu">
+          {sent && !ev.isRedacted() && <button role="menuitem" onClick={run(onReply)}>Antworten</button>}
+          {isText && <button role="menuitem" onClick={run(() => navigator.clipboard?.writeText(String(c.body ?? '')))}>Kopieren</button>}
+          {isText && mine && sent && <button role="menuitem" onClick={run(onEdit)}>Bearbeiten</button>}
+          {failed && <button role="menuitem" onClick={run(() => mx().resendEvent(ev, room))}>Erneut senden</button>}
+          {failed && <button role="menuitem" className="danger" onClick={run(() => (mx().cancelPendingEvent(ev), bump()))}>Verwerfen</button>}
+          {canDelete && <button role="menuitem" className="danger" onClick={run(() => mx().redactEvent(room.roomId, ev.getId()!))}>Für alle löschen</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---- composer --------------------------------------------------------------
+
+function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixEvent | null; editing: MatrixEvent | null; onDone: () => void }) {
+  const [text, setText] = useState(() => drafts.get(room.roomId) ?? '');
+  const [uploads, setUploads] = useState(0);
+  const [error, setError] = useState('');
+  const [recording, setRecording] = useState<{ since: number } | null>(null);
+  const [, tick] = useState(0);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const lastTyping = useRef(0);
+  const rec = useRef<{ recorder: MediaRecorder; stream: MediaStream; chunks: Blob[] } | null>(null);
+
+  useEffect(() => {
+    if (editing) setText(String(editing.getContent().body ?? ''));
+    if (editing || reply) area.current?.focus();
+  }, [editing, reply]);
+
+  useEffect(() => {
+    drafts.set(room.roomId, editing ? '' : text);
+    const el = area.current;
+    if (el) {
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+    }
+  }, [text, editing, room.roomId]);
+
+  useEffect(() => {
+    if (!recording) return;
+    const t = setInterval(() => tick((n) => n + 1), 500);
+    return () => clearInterval(t);
+  }, [recording]);
+
+  useEffect(() => () => {
+    rec.current?.stream.getTracks().forEach((t) => t.stop());
+    void mx().sendTyping(room.roomId, false, 0).catch(() => {});
+  }, [room.roomId]);
+
+  const typingNow = (value: string) => {
+    const now = Date.now();
+    if (value && now - lastTyping.current > 4000) {
+      lastTyping.current = now;
+      void mx().sendTyping(room.roomId, true, 6000).catch(() => {});
+    }
+  };
+
+  const send = () => {
+    const body = text.trim();
+    if (!body) return;
+    let content: Record<string, unknown> = { msgtype: 'm.text', body };
+    if (editing) {
+      if (body === editing.getContent().body) {
+        setText('');
+        onDone();
+        return;
+      }
+      content = {
+        msgtype: 'm.text',
+        body: `* ${body}`,
+        'm.new_content': { msgtype: 'm.text', body },
+        'm.relates_to': { rel_type: RelationType.Replace, event_id: editing.getId() },
+      };
+    } else if (reply) {
+      content['m.relates_to'] = { 'm.in_reply_to': { event_id: reply.getId() } };
+    }
+    setText('');
+    onDone();
+    lastTyping.current = 0;
+    void mx().sendTyping(room.roomId, false, 0).catch(() => {});
+    void mx().sendMessage(room.roomId, content as any).catch(() => bump());
+  };
+
+  const sendFile = async (blob: Blob, name: string, extra?: Record<string, unknown>, patchInfo?: Record<string, unknown>) => {
+    setUploads((n) => n + 1);
+    setError('');
+    try {
+      const content = await uploadEncrypted(blob, name, extra);
+      if (patchInfo) Object.assign(content.info as object, patchInfo);
+      onDone();
+      await mx().sendMessage(room.roomId, content as any);
+    } catch (e) {
+      setError(e instanceof Error && e.message.includes('50 MB') ? e.message : 'Senden fehlgeschlagen.');
+    } finally {
+      setUploads((n) => n - 1);
+    }
+  };
+
+  const startRecording = async () => {
+    setError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported(t));
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      recorder.start();
+      rec.current = { recorder, stream, chunks };
+      setRecording({ since: Date.now() });
+    } catch {
+      setError('Kein Zugriff auf das Mikrofon.');
+    }
+  };
+
+  const stopRecording = (keep: boolean) => {
+    const cur = rec.current;
+    const since = recording?.since ?? Date.now();
+    rec.current = null;
+    setRecording(null);
+    if (!cur) return;
+    cur.recorder.onstop = () => {
+      cur.stream.getTracks().forEach((t) => t.stop());
+      const duration = Date.now() - since;
+      if (!keep || duration < 600) return;
+      const type = (cur.recorder.mimeType || 'audio/webm').split(';')[0];
+      void sendFile(new Blob(cur.chunks, { type }), 'Sprachnachricht', { 'org.matrix.msc3245.voice': {} }, { duration });
+    };
+    cur.recorder.stop();
+  };
+
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const context = editing ?? reply;
+
+  return (
+    <footer className="composer glass">
+      {context && (
+        <div className="composer-context">
+          <span className="quote">
+            <b>{editing ? 'Nachricht bearbeiten' : context.getSender() === me() ? 'Du' : senderName(room, context.getSender()!)}</b>
+            <span>{summarize(room, context)}</span>
+          </span>
+          <button className="round-btn small" aria-label="Abbrechen" onClick={() => { if (editing) setText(''); onDone(); }}><Icon.close /></button>
+        </div>
+      )}
+      {(uploads > 0 || error) && <div className={`composer-note ${error ? 'error' : ''}`}>{error || 'Wird verschlüsselt und gesendet …'}</div>}
+      {recording ? (
+        <div className="composer-row">
+          <button className="round-btn danger" aria-label="Aufnahme verwerfen" onClick={() => stopRecording(false)}><Icon.trash /></button>
+          <div className="recording"><i /> Aufnahme {mmss(Date.now() - recording.since)}</div>
+          <button className="round-btn send" aria-label="Sprachnachricht senden" onClick={() => stopRecording(true)}><Icon.send /></button>
+        </div>
+      ) : (
+        <div className="composer-row">
+          <button className="round-btn" aria-label="Datei anhängen" onClick={() => picker.current?.click()}><Icon.plus /></button>
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              for (const f of Array.from(e.target.files ?? [])) void sendFile(f, f.name);
+              e.target.value = '';
+            }}
+          />
+          <textarea
+            ref={area}
+            rows={1}
+            value={text}
+            placeholder="Nachricht"
+            aria-label="Nachricht"
+            onChange={(e) => {
+              setText(e.target.value);
+              typingNow(e.target.value);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !coarse && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send();
+              }
+            }}
+          />
+          {text.trim() ? (
+            <button className="round-btn send" aria-label="Senden" onMouseDown={(e) => e.preventDefault()} onClick={send}><Icon.send /></button>
+          ) : (
+            <button className="round-btn" aria-label="Sprachnachricht aufnehmen" onClick={() => void startRecording()}><Icon.mic /></button>
+          )}
+        </div>
+      )}
+    </footer>
+  );
+}

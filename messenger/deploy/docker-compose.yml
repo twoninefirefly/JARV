@@ -1,0 +1,35 @@
+# Kreis: one small server, two containers.
+#   caddy   - the only thing reachable from the internet; HTTPS, security headers, the app itself
+#   synapse - the Matrix server; stores accounts and encrypted messages, never sees plaintext
+services:
+  synapse:
+    image: matrixdotorg/synapse:latest
+    restart: unless-stopped
+    environment:
+      SYNAPSE_CONFIG_PATH: /data/homeserver.yaml
+    volumes:
+      - ./synapse:/data
+    # Reachable from this machine only, for the admin scripts. Never open this port in a firewall.
+    ports:
+      - "127.0.0.1:8008:8008"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../dist:/srv:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - synapse
+
+volumes:
+  caddy_data:
+  caddy_config:

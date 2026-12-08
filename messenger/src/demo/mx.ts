@@ -67,9 +67,22 @@ function person(id: string, displayName: string, online: boolean, lastActive: nu
   return userId;
 }
 
+/** Drawn profile pictures, so the preview needs no photos of real people. */
+function portrait(bg: [string, string], skin: string, hair: string, shirt: string, kind: 'man' | 'woman'): string {
+  const hairBack = kind === 'woman' ? `<path d="M52 96c0-40 20-62 48-62s48 22 48 62c0 30-4 58-12 78H64c-8-20-12-48-12-78z" fill="${hair}"/>` : '';
+  const hairTop =
+    kind === 'woman'
+      ? `<path d="M60 92c2-30 18-46 40-46s38 16 40 46c-14-4-26-12-34-24-8 12-26 22-46 24z" fill="${hair}"/>`
+      : `<path d="M60 88c-2-30 16-46 40-46s42 16 40 46c-4-12-12-20-22-22-14 4-32 4-44-2-8 4-12 12-14 24z" fill="${hair}"/><path d="M66 112c4 26 18 38 34 38s30-12 34-38c-6 12-18 18-34 18s-28-6-34-18z" fill="${hair}" opacity=".85"/>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bg[0]}"/><stop offset="1" stop-color="${bg[1]}"/></linearGradient></defs><rect width="200" height="200" fill="url(#b)"/>${hairBack}<path d="M30 200c4-36 32-52 70-52s66 16 70 52z" fill="${shirt}"/><path d="M84 128h32v26c0 9-7 14-16 14s-16-5-16-14z" fill="${skin}"/><path d="M84 140c10 6 22 6 32 0v-8H84z" fill="#000" opacity=".12"/><ellipse cx="100" cy="98" rx="36" ry="42" fill="${skin}"/>${hairTop}<circle cx="86" cy="100" r="3.200" fill="#2b2118"/><circle cx="114" cy="100" r="3.200" fill="#2b2118"/><path d="M90 118c6 5 14 5 20 0" fill="none" stroke="#2b2118" stroke-width="2.600" stroke-linecap="round"${kind === 'man' ? ' opacity=".9"' : ''}/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 person('alex', 'Alex', true, now);
-const MIA = person('ks', 'K.S', true, now, packActivity('🍽️', 'Am Essen', now + 40 * MIN));
-const JONAS = person('es', 'E.S', false, now - 50 * MIN, packActivity('🏋️', 'Beim Sport'));
+const KS = person('ks', 'K.S', true, now, packActivity('🍽️', 'Am Essen', now + 40 * MIN));
+const ES = person('es', 'E.S', false, now - 50 * MIN, packActivity('🏋️', 'Beim Sport'));
+people.get(KS)!.avatarUrl = portrait(['#ffd6e7', '#c9b6ff'], '#f1c9a5', '#5a3825', '#ffffff', 'woman');
+people.get(ES)!.avatarUrl = portrait(['#bfe3ff', '#7fb2ff'], '#d9a77c', '#231a14', '#1f2a44', 'man');
 const LENA = person('lena', 'Lena Schmitt', true, now);
 const TARIK = person('tarik', 'Tarik Demir', false, now - 9 * HOUR, packActivity('😴', 'Schlafe'));
 const NOAH = person('noah', 'Noah Becker', false, now - 2 * DAY);
@@ -228,49 +241,49 @@ function voice(seconds: number): Record<string, any> {
 const rooms: DemoRoom[] = [];
 
 function seed(): void {
-  const mia = new DemoRoom('!mia', '', MIA, [MIA]);
-  mia.say(MIA, 'Hast du Samstag schon was vor?', DAY + 3 * HOUR);
-  mia.say(ME, 'Noch nichts geplant. Warum?', DAY + 3 * HOUR - 4 * MIN);
-  const hike = mia.say(MIA, 'Wir wollen zum See wandern, ungefähr 12 km. Kommst du mit?', DAY + 3 * HOUR - 6 * MIN);
-  mia.react(hike, ME, '👍');
-  mia.send(MIA, picture(['#8ec5fc', '#e0c3fc'], '#3a7d5c', '#fff3b0'), DAY + 3 * HOUR - 7 * MIN);
-  mia.say(ME, 'Sieht gut aus. Bin dabei!', DAY + 2 * HOUR, reply(hike));
-  mia.say(MIA, 'Super 🎉', DAY + 2 * HOUR - MIN);
-  const time = mia.say(ME, 'Wann treffen wir uns? 9 Uhr am Bahnhof?', 95 * MIN);
+  const ks = new DemoRoom('!ks', '', KS, [KS]);
+  ks.say(KS, 'Hast du Samstag schon was vor?', DAY + 3 * HOUR);
+  ks.say(ME, 'Noch nichts geplant. Warum?', DAY + 3 * HOUR - 4 * MIN);
+  const hike = ks.say(KS, 'Wir wollen zum See wandern, ungefähr 12 km. Kommst du mit?', DAY + 3 * HOUR - 6 * MIN);
+  ks.react(hike, ME, '👍');
+  ks.send(KS, picture(['#8ec5fc', '#e0c3fc'], '#3a7d5c', '#fff3b0'), DAY + 3 * HOUR - 7 * MIN);
+  ks.say(ME, 'Sieht gut aus. Bin dabei!', DAY + 2 * HOUR, reply(hike));
+  ks.say(KS, 'Super 🎉', DAY + 2 * HOUR - MIN);
+  const time = ks.say(ME, 'Wann treffen wir uns? 9 Uhr am Bahnhof?', 95 * MIN);
   time.edited = true;
-  mia.say(MIA, 'Passt. Ich bringe Brötchen mit.', 90 * MIN);
-  mia.send(ME, voice(4), 88 * MIN);
-  mia.allRead();
-  mia.say(MIA, 'Bin gerade am Essen, melde mich gleich 🍝', 12 * MIN);
-  mia.say(MIA, 'Vergiss die Sonnencreme nicht!', 11 * MIN);
-  mia.unread = 2;
+  ks.say(KS, 'Passt. Ich bringe Brötchen mit.', 90 * MIN);
+  ks.send(ME, voice(4), 88 * MIN);
+  ks.allRead();
+  ks.say(KS, 'Bin gerade am Essen, melde mich gleich 🍝', 12 * MIN);
+  ks.say(KS, 'Vergiss die Sonnencreme nicht!', 11 * MIN);
+  ks.unread = 2;
 
-  const trip = new DemoRoom('!trip', 'Wochenende 🏕️', null, [MIA, JONAS, LENA, TARIK]);
+  const trip = new DemoRoom('!trip', 'Wochenende 🏕️', null, [KS, ES, LENA, TARIK]);
   trip.events.push(new Ev(EventType.RoomCreate, ME, {}, now - 6 * DAY));
-  trip.events.push(new Ev(EventType.RoomMember, ME, { membership: 'invite', displayname: 'K.S' }, now - 6 * DAY + MIN, MIA));
-  trip.events.push(new Ev(EventType.RoomMember, ME, { membership: 'invite', displayname: 'E.S' }, now - 6 * DAY + MIN, JONAS));
+  trip.events.push(new Ev(EventType.RoomMember, ME, { membership: 'invite', displayname: 'K.S' }, now - 6 * DAY + MIN, KS));
+  trip.events.push(new Ev(EventType.RoomMember, ME, { membership: 'invite', displayname: 'E.S' }, now - 6 * DAY + MIN, ES));
   trip.say(LENA, 'Wer fährt eigentlich?', 2 * DAY);
-  trip.say(JONAS, 'Ich kann fahren, habe Platz für vier.', 2 * DAY - 5 * MIN);
+  trip.say(ES, 'Ich kann fahren, habe Platz für vier.', 2 * DAY - 5 * MIN);
   const car = trip.say(TARIK, 'Dann nehme ich den Zug und stoße später dazu.', 2 * DAY - 9 * MIN);
   trip.react(car, LENA, '👍');
   trip.react(car, ME, '👍');
-  trip.react(car, MIA, '🚆');
+  trip.react(car, KS, '🚆');
   trip.send(LENA, { msgtype: 'm.file', body: 'Packliste.pdf', info: { mimetype: 'application/pdf', size: 184_320 }, file: { url: 'data:application/pdf;base64,' } }, 5 * HOUR);
   trip.say(ME, 'Danke! Ich kümmere mich ums Zelt.', 5 * HOUR - 10 * MIN);
-  const gone = trip.say(JONAS, '', 4 * HOUR);
+  const gone = trip.say(ES, '', 4 * HOUR);
   gone.redacted = true;
-  trip.say(JONAS, 'Abfahrt Samstag 8:30 bei mir, okay?', 4 * HOUR - MIN);
-  trip.say(MIA, 'Okay 👌', 3 * HOUR);
+  trip.say(ES, 'Abfahrt Samstag 8:30 bei mir, okay?', 4 * HOUR - MIN);
+  trip.say(KS, 'Okay 👌', 3 * HOUR);
   trip.allRead();
   trip.say(LENA, 'Ich bringe Kaffee mit ☕', 26 * MIN);
   trip.unread = 1;
 
-  const jonas = new DemoRoom('!jonas', '', JONAS, [JONAS]);
-  jonas.say(JONAS, 'Kannst du mir das Rezept von gestern schicken?', 6 * HOUR);
-  jonas.say(ME, 'Klar: 500 g Nudeln, Tomaten, Knoblauch, Basilikum. Mehr nicht.', 6 * HOUR - 3 * MIN);
-  jonas.say(JONAS, 'Perfekt, danke dir!', 6 * HOUR - 5 * MIN);
-  jonas.say(ME, 'Viel Spaß beim Training 💪', 55 * MIN);
-  jonas.readUpTo.set(JONAS, 2);
+  const es = new DemoRoom('!es', '', ES, [ES]);
+  es.say(ES, 'Kannst du mir das Rezept von gestern schicken?', 6 * HOUR);
+  es.say(ME, 'Klar: 500 g Nudeln, Tomaten, Knoblauch, Basilikum. Mehr nicht.', 6 * HOUR - 3 * MIN);
+  es.say(ES, 'Perfekt, danke dir!', 6 * HOUR - 5 * MIN);
+  es.say(ME, 'Viel Spaß beim Training 💪', 55 * MIN);
+  es.readUpTo.set(ES, 2);
 
   const lena = new DemoRoom('!lena', '', LENA, [LENA]);
   lena.say(ME, 'Hast du die Fotos vom Wochenende?', DAY + 7 * HOUR);
@@ -293,7 +306,7 @@ function seed(): void {
   noah.say(ME, 'Gern geschehen.', 8 * DAY - HOUR);
   noah.allRead();
 
-  rooms.push(mia, trip, jonas, lena, tarik, noah);
+  rooms.push(ks, trip, es, lena, tarik, noah);
 }
 
 const roomOf = (roomId: string): DemoRoom => rooms.find((r) => r.roomId === roomId)!;

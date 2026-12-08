@@ -1,0 +1,33 @@
+# Kreis for testing on your own computer, without a server or a domain.
+# Started by ./test-lokal.sh - see there.
+#   synapse     - the Matrix server, data in ./test-data
+#   caddy       - serves the app, same security headers as on a real server
+#   cloudflared - free temporary tunnel that gives the app an https address
+name: kreis-test
+services:
+  synapse:
+    image: matrixdotorg/synapse:latest
+    environment:
+      SYNAPSE_CONFIG_PATH: /data/homeserver.yaml
+    volumes:
+      - ./test-data/synapse:/data
+    ports:
+      - "127.0.0.1:8009:8008"
+
+  caddy:
+    image: caddy:2
+    environment:
+      DOMAIN: ":80"
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../dist:/srv:ro
+    depends_on:
+      - synapse
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://caddy:80
+    depends_on:
+      - caddy

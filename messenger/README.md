@@ -57,6 +57,23 @@ npm run dev          # http://localhost:5199, leitet /_matrix an localhost:8008 
 
 Ein anderer Server: `KREIS_HOMESERVER=http://host:port npm run dev`.
 
+## Auf dem Handy testen, ohne Server
+
+Kostenlos, nur mit einem Computer und Docker Desktop. Ein Cloudflare-Tunnel
+gibt der App eine vorübergehende HTTPS-Adresse.
+
+```sh
+cd deploy
+./test-lokal.sh          # baut, startet und zeigt den Einladungslink fürs Handy
+./test-lokal.sh link     # weiterer Einladungslink
+./test-lokal.sh stop     # anhalten, Daten bleiben
+./test-lokal.sh reset    # anhalten und alle Testdaten löschen
+```
+
+Nur zum Ausprobieren: Es läuft, solange der Computer an ist, und jeder Start
+bringt eine neue Adresse. Dann muss die App auf dem Handy neu hinzugefügt und
+neu angemeldet werden.
+
 ## Auf einen eigenen Server bringen
 
 Voraussetzungen: ein kleiner Linux-Server mit Docker (ab etwa 2 GB RAM), eine
@@ -81,8 +98,10 @@ erreichbar.
 
 Stand der Prüfung: App, Serverkonfiguration (`kreis.yaml`), Einladungs-Skript
 und die Sicherheits-Header aus dem `Caddyfile` sind gegen einen echten Synapse
-getestet. `docker-compose.yml` und `setup.sh` selbst sind noch nicht auf einem
-Server gelaufen.
+getestet. `test-lokal.sh` ist mit Docker durchgelaufen (Einrichten, Anmelden,
+Anhalten, Neustart, Löschen), nur der Cloudflare-Tunnel selbst nicht. `setup.sh`
+nutzt dieselben Schritte, ist aber noch nicht auf einem Server mit echter Domain
+gelaufen.
 
 ## Sicherheit: was schützt, was du selbst tun musst
 

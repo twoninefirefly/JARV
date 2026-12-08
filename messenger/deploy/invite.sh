@@ -10,13 +10,18 @@ HS="${KREIS_HOMESERVER:-http://127.0.0.1:8008}"
 [ -f .env ] && . ./.env
 SITE="${KREIS_SITE:-https://${DOMAIN:-localhost}}"
 
-printf 'Admin user: '
-read -r ADMIN
-printf 'Password: '
-stty -echo 2>/dev/null || true
-read -r PASS
-stty echo 2>/dev/null || true
-echo
+# The test script passes the account in; otherwise ask.
+ADMIN="${KREIS_ADMIN:-}"
+PASS="${KREIS_PASS:-}"
+if [ -z "$ADMIN" ]; then
+  printf 'Admin user: '
+  read -r ADMIN
+  printf 'Password: '
+  stty -echo 2>/dev/null || true
+  read -r PASS
+  stty echo 2>/dev/null || true
+  echo
+fi
 
 field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
 json() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }

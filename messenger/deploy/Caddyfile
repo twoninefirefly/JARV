@@ -1,3 +1,4 @@
+# DOMAIN is the site address: a domain on a real server, ":80" behind the test tunnel.
 {$DOMAIN} {
 	encode zstd gzip
 

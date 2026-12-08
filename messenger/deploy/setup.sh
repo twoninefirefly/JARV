@@ -21,6 +21,8 @@ docker compose run --rm -e SYNAPSE_SERVER_NAME="$DOMAIN" -e SYNAPSE_REPORT_STATS
 docker compose run --rm --user 0 --entrypoint sh synapse -c 'cat >> /data/homeserver.yaml' < kreis.yaml
 # Keep the server's own log quiet: by default it records every request with its IP address.
 docker compose run --rm --user 0 --entrypoint sh synapse -c 'sed -i "s/level: INFO/level: WARNING/" /data/*.log.config'
+# Listen on IPv4 only: inside the container that is all that is needed, and it also works where IPv6 is switched off.
+docker compose run --rm --user 0 --entrypoint sh synapse -c 'sed -i "s/^  - port: 8008$/  - port: 8008\n    bind_addresses: [\"0.0.0.0\"]/" /data/homeserver.yaml'
 
 docker compose up -d
 echo

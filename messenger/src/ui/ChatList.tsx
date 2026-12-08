@@ -3,6 +3,7 @@ import { EventStatus, EventType, type MatrixEvent, type Room } from 'matrix-js-s
 import { app, chatRooms, clock, createGroup, dayLabel, dmPartner, isOnline, lastVisibleEvent, me, mx, openDirectChat, toUserId, useApp } from '../mx';
 import { Avatar, Icon, Sheet, Ticks } from './bits';
 import { openChat } from './App';
+import { Lobby } from './Activity';
 
 export function roomAvatar(room: Room): { id: string; mxc: string | null | undefined } {
   const partner = dmPartner(room);
@@ -126,6 +127,7 @@ export function ChatList() {
         {offline && <p className="offline-note">Keine Verbindung – es wird erneut versucht …</p>}
       </header>
       <div className="list-scroll">
+        {!query && <Lobby />}
         {rooms.length === 0 ? (
           <div className="list-empty">
             <p>{query ? 'Kein Chat gefunden.' : 'Noch keine Chats.'}</p>

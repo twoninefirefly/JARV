@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Room } from 'matrix-js-sdk';
-import { app, bump, dmPartner, me, mx, presenceLine, toUserId, useApp } from '../mx';
+import { activityOf, app, bump, dmPartner, me, mx, presenceLine, toUserId, useApp } from '../mx';
 import { Avatar, Icon, Row, Sheet } from './bits';
 import { PersonRow, roomAvatar, usePeople } from './ChatList';
+import { ActivityLine } from './Activity';
 
 export function blocked(): string[] {
   return mx().getIgnoredUsers();
@@ -78,6 +79,7 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
         )}
         <p>{partner ? [partner.slice(1).split(':')[0], presenceLine(partner)].filter(Boolean).join(' · ') : `${room.getJoinedMemberCount()} Mitglieder`}</p>
       </div>
+      {partner && <p className="profile-activity"><ActivityLine userId={partner} /></p>}
       {error && <p className="form-error" role="alert">{error}</p>}
 
       <div className="group">
@@ -94,7 +96,7 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
                 <Avatar id={m.userId} name={m.name} mxc={m.getMxcAvatarUrl()} size={40} />
                 <span className="row-text">
                   <span className="row-title">{m.userId === me() ? 'Du' : m.name}</span>
-                  <span className="row-detail">{m.membership === 'invite' ? 'eingeladen' : m.powerLevel >= 100 ? 'Admin' : m.userId.slice(1).split(':')[0]}</span>
+                  <span className="row-detail">{m.membership === 'invite' ? 'eingeladen' : <>{m.powerLevel >= 100 ? 'Admin' : m.userId.slice(1).split(':')[0]}{activityOf(m.userId) && <> · <ActivityLine userId={m.userId} /></>}</>}</span>
                 </span>
                 {mayKick && m.userId !== me() && m.powerLevel < (room.getMember(me())?.powerLevel ?? 0) && (
                   <button className="link danger" onClick={() => guard(mx().kick(room.roomId, m.userId))}>Entfernen</button>

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { IMyDevice } from 'matrix-js-sdk';
-import { app, logout, me, mx, saveSettings, useApp } from '../mx';
+import { activityOf, app, logout, me, mx, saveSettings, useApp } from '../mx';
 import { Avatar, Row, Sheet, Toggle } from './bits';
 import { blocked, setBlocked } from './Info';
+import { ActivityEditor } from './Activity';
 
 let installPrompt: any = null;
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -19,6 +20,8 @@ export function Settings() {
   const [devices, setDevices] = useState<IMyDevice[]>([]);
   const [removing, setRemoving] = useState<IMyDevice | null>(null);
   const [confirmOut, setConfirmOut] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const activity = activityOf(me());
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
   const ios = /iPhone|iPad/.test(navigator.userAgent);
 
@@ -62,6 +65,10 @@ export function Settings() {
             aria-label="Dein Name"
           />
           <p>{me().slice(1).split(':')[0]}</p>
+        </div>
+
+        <div className="group">
+          <Row title="Aktivität" detail={activity ? `${activity.emoji} ${activity.text}` : 'Zeig den anderen, was du gerade machst.'} onClick={() => setActivityOpen(true)} />
         </div>
 
         <h4 className="group-title">Privatsphäre</h4>
@@ -136,6 +143,7 @@ export function Settings() {
         </div>
         <p className="version">Kreis 0.1 · Prototyp</p>
       </div>
+      {activityOpen && <ActivityEditor onClose={() => setActivityOpen(false)} />}
       {removing && <RemoveDevice device={removing} onClose={() => { setRemoving(null); void loadDevices(); }} />}
     </div>
   );

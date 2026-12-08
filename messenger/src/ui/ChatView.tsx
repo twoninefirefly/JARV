@@ -1,11 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Direction, EventStatus, EventType, RelationType, type MatrixEvent, type Room } from 'matrix-js-sdk';
-import { bump, clock, dayLabel, dmPartner, isVisibleEvent, markRead, me, mx, presenceLine, useApp } from '../mx';
+import { activityOf, bump, clock, dayLabel, dmPartner, isVisibleEvent, markRead, me, mx, presenceLine, useApp } from '../mx';
 import { decryptedUrl, uploadEncrypted, useUrl, type EncryptedFile } from '../media';
 import { Avatar, Icon, Ticks, colorFor } from './bits';
 import { roomAvatar, senderName, summarize, systemLine, tickState } from './ChatList';
 import { closeChat } from './App';
 import { ChatInfo } from './Info';
+import { ActivityLine } from './Activity';
+import { EmojiPicker } from './Emoji';
+import { Sheet } from './bits';
 
 const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const drafts = new Map<string, string>();
@@ -117,7 +120,12 @@ export function ChatView({ room }: { room: Room }) {
           <Avatar id={av.id} name={room.name} mxc={av.mxc} size={38} />
           <span className="chat-head-text">
             <span className="chat-head-name">{room.name}</span>
-            {subtitle && <span className={`chat-head-sub ${typing.length ? 'typing' : ''}`}>{subtitle}</span>}
+            {(subtitle || (partner && activityOf(partner))) && (
+              <span className={`chat-head-sub ${typing.length ? 'typing' : ''}`}>
+                {subtitle}
+                {partner && !typing.length && activityOf(partner) && <>{subtitle && ' · '}<ActivityLine userId={partner} /></>}
+              </span>
+            )}
           </span>
         </button>
       </header>
@@ -363,6 +371,7 @@ function FileBody({ file, name, size }: { file: EncryptedFile; name: string; siz
 
 function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; menu: Menu; onClose: () => void; onReply: () => void; onEdit: () => void }) {
   const { ev } = menu;
+  const [more, setMore] = useState(false);
   const mine = ev.getSender() === me();
   const c = ev.getContent();
   const sent = Boolean(ev.getId()?.startsWith('$')) && !ev.status;
@@ -374,7 +383,14 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; men
     onClose();
     void Promise.resolve(f()).catch((e) => console.warn(e));
   };
-  const left = Math.min(Math.max(12, menu.x - 130), window.innerWidth - 272);
+  if (more) {
+    return (
+      <Sheet title="Reaktion" onClose={onClose}>
+        <EmojiPicker onPick={(k) => run(() => toggleReaction(room, ev, k))()} />
+      </Sheet>
+    );
+  }
+  const left = Math.min(Math.max(12, menu.x - 130), window.innerWidth - 302);
   const top = Math.min(Math.max(12, menu.y - 60), window.innerHeight - 330);
   return (
     <div className="menu-backdrop" onClick={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())}>
@@ -382,6 +398,7 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; men
         {sent && !ev.isRedacted() && (
           <div className="menu-reactions glass">
             {QUICK.map((k) => <button key={k} onClick={run(() => toggleReaction(room, ev, k))}>{k}</button>)}
+            <button className="more" aria-label="Weitere Reaktionen" onClick={() => setMore(true)}><Icon.plus /></button>
           </div>
         )}
         <div className="menu glass" role="menu">
@@ -404,6 +421,7 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
   const [uploads, setUploads] = useState(0);
   const [error, setError] = useState('');
   const [recording, setRecording] = useState<{ since: number } | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const [, tick] = useState(0);
   const area = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -516,6 +534,13 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
     cur.recorder.stop();
   };
 
+  const insertEmoji = (emoji: string) => {
+    const el = area.current;
+    const at = el ? [el.selectionStart, el.selectionEnd] : [text.length, text.length];
+    setText(text.slice(0, at[0]) + emoji + text.slice(at[1]));
+    requestAnimationFrame(() => el?.setSelectionRange(at[0] + emoji.length, at[0] + emoji.length));
+  };
+
   const coarse = matchMedia('(pointer: coarse)').matches;
   const context = editing ?? reply;
 
@@ -567,13 +592,15 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
               }
             }}
           />
+          <button className={`round-btn ${emojiOpen ? 'tinted' : ''}`} aria-label="Emoji" aria-expanded={emojiOpen} onClick={() => setEmojiOpen(!emojiOpen)}><Icon.smile /></button>
           {text.trim() ? (
-            <button className="round-btn send" aria-label="Senden" onMouseDown={(e) => e.preventDefault()} onClick={send}><Icon.send /></button>
+            <button className="round-btn send" aria-label="Senden" onMouseDown={(e) => e.preventDefault()} onClick={() => { send(); setEmojiOpen(false); }}><Icon.send /></button>
           ) : (
             <button className="round-btn" aria-label="Sprachnachricht aufnehmen" onClick={() => void startRecording()}><Icon.mic /></button>
           )}
         </div>
       )}
+      {emojiOpen && !recording && <div className="composer-emoji"><EmojiPicker onPick={insertEmoji} /></div>}
     </footer>
   );
 }

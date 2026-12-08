@@ -14,6 +14,7 @@ export const Icon = {
   plus: () => svg(<path d="M12 5v14M5 12h14" />),
   send: () => svg(<path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" />),
   mic: () => svg(<><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>),
+  smile: () => svg(<><circle cx="12" cy="12" r="8.5" /><path d="M8.5 14a4.2 4.2 0 0 0 7 0M9 10h.01M15 10h.01" /></>),
   close: () => svg(<path d="M6 6l12 12M18 6L6 18" />, 20),
   search: () => svg(<><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></>, 18),
   chats: () => svg(<path d="M12 4c-4.7 0-8.5 3.1-8.5 7 0 2.1 1.1 4 2.9 5.300L5.500 20l4-1.500c.8.2 1.600.300 2.500.300 4.700 0 8.500-3.100 8.500-7S16.700 4 12 4z" />),

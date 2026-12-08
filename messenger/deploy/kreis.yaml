@@ -28,6 +28,11 @@ require_auth_for_profile_requests: true
 
 presence:
   enabled: true
+# Changing your activity a few times in a row is fine.
+rc_presence:
+  per_user:
+    per_second: 0.5
+    burst_count: 5
 
 # The server never fetches links on anyone's behalf.
 url_preview_enabled: false
@@ -37,3 +42,8 @@ max_upload_size: 50M
 # Deleted messages and abandoned chats are purged from the database after a day.
 redaction_retention_period: 1d
 forgotten_room_retention_period: 1d
+
+# Always answer the app's first request after a reload with current data
+# instead of a copy from up to two minutes earlier.
+caches:
+  sync_response_cache_duration: 0

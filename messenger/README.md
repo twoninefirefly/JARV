@@ -15,6 +15,8 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Antworten, Reaktionen, Bearbeiten, „Für alle löschen“
 - Haken für gesendet und gelesen, „schreibt …“, online / zuletzt online
 - Online-Status und Lesebestätigungen abschaltbar
+- Aktivität („Am Essen“, „Schlafe“ …) mit Vorschlägen oder eigenem Text, sichtbar in der Lobby über der Chatliste
+- Vollständige Emoji-Auswahl mit Suche und Hauttönen, für Nachrichten, Reaktionen und Aktivität
 - Profilbild und Name, Gruppenbild, Mitglieder hinzufügen und entfernen
 - Blockieren, Chat löschen, Gruppe verlassen
 - Mehrere Geräte pro Konto, Geräte aus der Ferne abmelden
@@ -31,6 +33,7 @@ Archiv.
 |---|---|
 | `src/` | Die App (React, TypeScript). `mx.ts` enthält alles, was mit dem Server spricht. |
 | Matrix-Server (Synapse) | Speichert Konten und verschlüsselte Nachrichten. Klartext sieht er nie. |
+| `src/emoji.json` | Emoji-Liste mit deutschen Suchbegriffen, erzeugt mit `node scripts/emoji.mjs`. Gezeichnet werden die Emojis vom Gerät: auf iPhone und Mac die von Apple. |
 | `deploy/` | Fertiges Paket für einen eigenen Server: Synapse, Caddy (HTTPS), Einladungs-Skript. |
 
 Die Verschlüsselung ist nicht selbst gebaut. Sie kommt aus der offiziellen
@@ -103,6 +106,6 @@ Grenzen, die du kennen solltest:
 - Eine Web-App bekommt ihren Code vom Server. Wer den Server übernimmt, kann
   manipulierten Code ausliefern. Die Punkte 1 bis 3 sind deshalb die wichtigsten.
 - Der Server sieht Metadaten: Mitgliederliste, wer wann mit wem schreibt,
-  Dateigrößen, Profilbilder und Gruppennamen.
+  Dateigrößen, Profilbilder, Gruppennamen, Online-Status und Aktivität.
 - Es gab kein unabhängiges Sicherheits-Audit dieser App. Vor einem öffentlichen
   Start gehört eines dazu.

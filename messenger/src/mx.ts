@@ -12,6 +12,7 @@ import {
   RoomStateEvent,
   SetPresence,
   UserEvent,
+  Method,
   createClient,
   type MatrixClient,
   type MatrixEvent,
@@ -41,6 +42,8 @@ export type Settings = {
   readReceipts: boolean;
   /** Show a system notification while the app is in the background. */
   notifications: boolean;
+  /** What I am doing right now, e.g. "🍽️ Am Essen". Empty when unset. */
+  activity: string;
 };
 
 type Session = { userId: string; deviceId: string; accessToken: string };
@@ -50,7 +53,7 @@ export const app = {
   client: null as MatrixClient | null,
   /** Shown exactly once after sign-up, never stored. */
   newRecoveryKey: '' as string,
-  settings: { showOnline: true, readReceipts: true, notifications: false } as Settings,
+  settings: { showOnline: true, readReceipts: true, notifications: false, activity: '' } as Settings,
   openRoomId: null as string | null,
 };
 
@@ -309,8 +312,8 @@ async function start(session: Session, password?: string): Promise<void> {
   if (!local.showOnline) await client.setSyncPresence(SetPresence.Offline);
   await firstSync;
 
-  loadSettings();
-  await applyPresence();
+  loadSettings(await fetchAccountData(client, SETTINGS_EVENT).catch(() => null));
+  void applyPresence(app.settings, true);
   for (const room of client.getRooms()) {
     if (room.getMyMembership() === 'invite') void acceptInvite(room.roomId);
   }
@@ -325,9 +328,24 @@ async function start(session: Session, password?: string): Promise<void> {
 
 // ---- key backup and recovery ----------------------------------------------
 
+/**
+ * Account data straight from the server. The first sync after a reload can be a
+ * copy the server kept from a minute earlier, so decisions that must be right
+ * (is there a key backup? what are my settings?) never rely on it.
+ */
+async function fetchAccountData(client: MatrixClient, type: string): Promise<Record<string, any> | null> {
+  const path = `/user/${encodeURIComponent(client.getUserId()!)}/account_data/${encodeURIComponent(type)}`;
+  try {
+    return await client.http.authedRequest<Record<string, any>>(Method.Get, path);
+  } catch (e: any) {
+    if (e?.httpStatus === 404) return null;
+    throw e;
+  }
+}
+
 async function recoveryPhase(client: MatrixClient): Promise<Phase> {
   const crypto = client.getCrypto()!;
-  if (!(await client.secretStorage.hasKey())) return 'recovery-setup';
+  if (!(await fetchAccountData(client, 'm.secret_storage.default_key'))?.key) return 'recovery-setup';
   const status = await crypto.getDeviceVerificationStatus(client.getUserId()!, client.getDeviceId()!);
   return status?.crossSigningVerified ? 'ready' : 'recovery-enter';
 }
@@ -380,8 +398,8 @@ export async function enterRecoveryKey(input: string): Promise<void> {
   } catch {
     throw new Error('Das ist kein gültiger Wiederherstellungsschlüssel.');
   }
-  const keyId = await client.secretStorage.getDefaultKeyId();
-  const info = keyId ? (await client.secretStorage.getKey(keyId))?.[1] : null;
+  const keyId = (await fetchAccountData(client, 'm.secret_storage.default_key'))?.key;
+  const info = keyId ? await fetchAccountData(client, `m.secret_storage.key.${keyId}`) : null;
   if (!info || !(await client.secretStorage.checkKey(key, info as any))) {
     throw new Error('Der Wiederherstellungsschlüssel passt nicht zu diesem Konto.');
   }
@@ -408,12 +426,17 @@ function loadSettingsFromDisk(): Settings {
   }
 }
 
-function loadSettings(): void {
-  const remote = app.client?.getAccountData(SETTINGS_EVENT as any)?.getContent() ?? {};
+/** Saves in flight. While one runs, what the server echoes back is older than what we hold. */
+let saving = 0;
+
+function loadSettings(fresh?: Record<string, any> | null): void {
+  if (saving > 0) return;
+  const remote = fresh ?? app.client?.getAccountData(SETTINGS_EVENT as any)?.getContent() ?? {};
   const local = loadSettingsFromDisk();
   app.settings = {
     showOnline: remote.showOnline ?? local.showOnline,
     readReceipts: remote.readReceipts ?? local.readReceipts,
+    activity: String(remote.activity ?? local.activity ?? '').slice(0, ACTIVITY_MAX),
     // Notification permission belongs to the device, not the account.
     notifications: local.notifications && 'Notification' in window && Notification.permission === 'granted',
   };
@@ -421,19 +444,89 @@ function loadSettings(): void {
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<void> {
-  app.settings = { ...app.settings, ...patch };
-  localStorage.setItem('kreis.settings', JSON.stringify(app.settings));
+  const next = { ...app.settings, ...patch };
+  app.settings = next;
+  localStorage.setItem('kreis.settings', JSON.stringify(next));
   bump();
-  const { showOnline, readReceipts } = app.settings;
-  await mx().setAccountData(SETTINGS_EVENT as any, { showOnline, readReceipts } as any);
-  if ('showOnline' in patch) await applyPresence();
+  saving++;
+  try {
+    const { showOnline, readReceipts, activity } = next;
+    await mx().setAccountData(SETTINGS_EVENT as any, { showOnline, readReceipts, activity } as any);
+    if ('showOnline' in patch || 'activity' in patch) await applyPresence(next);
+  } finally {
+    saving--;
+  }
 }
 
-async function applyPresence(): Promise<void> {
+/** Newest wanted presence. A slow or retried update never overwrites a later one. */
+let presenceTicket = 0;
+
+async function applyPresence(settings: Settings = app.settings, atStartup = false): Promise<void> {
   const client = mx();
-  const hidden = !app.settings.showOnline;
+  const ticket = ++presenceTicket;
+  const hidden = !settings.showOnline;
   await client.setSyncPresence(hidden ? SetPresence.Offline : undefined).catch(() => {});
-  await client.setPresence({ presence: hidden ? 'offline' : 'online' }).catch(() => {});
+  // On start, syncing already marks me online; only speak up if the server holds something else.
+  const known = statusText(client.getUserId()!);
+  if (atStartup && !hidden && known === settings.activity) return;
+  // The activity travels with the presence update, so it is sent every time:
+  // leaving it out would erase it on the server.
+  const body = { presence: hidden ? 'offline' : 'online', status_msg: settings.activity } as const;
+  for (let attempt = 0; attempt < 4 && ticket === presenceTicket && app.client === client; attempt++) {
+    try {
+      await client.setPresence(body);
+      return;
+    } catch (e: any) {
+      // The server allows only a few status changes in a row; wait as long as it asks.
+      if (e?.errcode !== 'M_LIMIT_EXCEEDED') return console.warn('presence update failed', e);
+      await new Promise((r) => setTimeout(r, Math.min(Number(e.data?.retry_after_ms) || 5000, 30000) + 250));
+    }
+  }
+}
+
+// ---- activity ("Am Essen", "Schlafe" …) ------------------------------------
+
+export const ACTIVITY_MAX = 80;
+
+/** Ready-made activities offered in the editor. */
+export const ACTIVITY_PRESETS: [emoji: string, text: string][] = [
+  ['🍽️', 'Am Essen'],
+  ['😴', 'Schlafe'],
+  ['💼', 'Bei der Arbeit'],
+  ['📚', 'Am Lernen'],
+  ['🏋️', 'Beim Sport'],
+  ['🚗', 'Unterwegs'],
+  ['🎮', 'Am Zocken'],
+  ['🎬', 'Schaue einen Film'],
+  ['🎧', 'Höre Musik'],
+  ['☕', 'Kaffeepause'],
+  ['🏖️', 'Im Urlaub'],
+  ['🤒', 'Krank'],
+  ['🔕', 'Bitte nicht stören'],
+  ['🎉', 'Am Feiern'],
+];
+
+/**
+ * The status text exactly as the server last sent it. Read from the presence
+ * message itself: the SDK's own field keeps the old text when a status is cleared.
+ */
+function statusText(userId: string): string {
+  const text = mx().getUser(userId)?.events.presence?.getContent().status_msg;
+  return typeof text === 'string' ? text : '';
+}
+
+/** A person's activity split into its leading emoji and the text. Unlike the online status, it is always shown. */
+export function activityOf(userId: string): { emoji: string; text: string } | null {
+  const raw = (userId === me() ? app.settings.activity : statusText(userId)).trim().slice(0, ACTIVITY_MAX);
+  if (!raw) return null;
+  const first = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(raw)][0]?.segment ?? '';
+  const isEmoji = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(first);
+  return isEmoji ? { emoji: first, text: raw.slice(first.length).trim() } : { emoji: '', text: raw };
+}
+
+export function setActivity(emoji: string, text: string): Promise<void> {
+  const value = `${emoji} ${text.trim()}`.trim().slice(0, ACTIVITY_MAX);
+  return saveSettings({ activity: value });
 }
 
 // ---- rooms -----------------------------------------------------------------

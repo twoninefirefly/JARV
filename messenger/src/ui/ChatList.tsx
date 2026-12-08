@@ -108,7 +108,8 @@ function ChatRow({ room }: { room: Room }) {
 export function ChatList() {
   useApp();
   const [query, setQuery] = useState('');
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposing] = useState<false | 'chat' | 'group'>(false);
+  const [shield, setShield] = useState(false);
   const rooms = chatRooms().filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()));
   const syncState = mx().getSyncState();
   const offline = syncState === 'ERROR' || syncState === 'RECONNECTING';
@@ -116,9 +117,17 @@ export function ChatList() {
   return (
     <div className="list-view">
       <header className="list-head glass">
+        <button className="shield-pill" onClick={() => setShield(true)} aria-label="Sicherheit: Ende-zu-Ende verschlüsselt, Details anzeigen">
+          <span className="shield-dot" />
+          <Icon.shield />
+          <b>Ende-zu-Ende</b><i>AES-256</i><i>Niemand liest mit</i>
+        </button>
         <div className="list-head-row">
           <h1>Chats</h1>
-          <button className="round-btn tinted" onClick={() => setComposing(true)} aria-label="Neuer Chat"><Icon.compose /></button>
+          <span className="head-actions">
+            <button className="round-btn tinted" onClick={() => setComposing('group')} aria-label="Neue Gruppe"><Icon.group /></button>
+            <button className="round-btn tinted" onClick={() => setComposing('chat')} aria-label="Neuer Chat"><Icon.compose /></button>
+          </span>
         </div>
         <label className="search">
           <Icon.search />
@@ -131,13 +140,29 @@ export function ChatList() {
         {rooms.length === 0 ? (
           <div className="list-empty">
             <p>{query ? 'Kein Chat gefunden.' : 'Noch keine Chats.'}</p>
-            {!query && <button className="secondary" onClick={() => setComposing(true)}>Ersten Chat beginnen</button>}
+            {!query && <button className="secondary" onClick={() => setComposing('chat')}>Ersten Chat beginnen</button>}
           </div>
         ) : (
           rooms.map((r) => <ChatRow key={r.roomId} room={r} />)
         )}
       </div>
-      {composing && <NewChat onClose={() => setComposing(false)} />}
+      {composing && <NewChat startGroup={composing === 'group'} onClose={() => setComposing(false)} />}
+      {shield && (
+        <Sheet title="Dein Schutz" onClose={() => setShield(false)}>
+          <div className="shield-hero"><span><Icon.shield /></span><h3>Abgeriegelt.</h3><p>Alles, was du hier schreibst, sagst oder zeigst, verlässt dein Gerät nur verschlüsselt.</p></div>
+          <div className="group shield-list">
+            {[
+              ['Ende-zu-Ende verschlüsselt', 'Nachrichten, Fotos, Sprachnachrichten und Anrufe. Nur du und dein Gegenüber haben die Schlüssel.'],
+              ['AES-256', 'Jede Nachricht wird mit einem 256-Bit-Schlüssel verschlossen. Derselbe Standard wie bei Banken und Behörden.'],
+              ['Niemand liest mit', 'Auch der eigene Server sieht nur Zahlensalat. Keine Werbung, keine Auswertung.'],
+              ['Nur auf Einladung', 'Kein öffentliches Verzeichnis, keine Fremden, keine Verbindung zu anderen Servern.'],
+              ['Code-Sperre mit Selbstschutz', 'Nach 10 falschen Codes meldet sich dieses Gerät ab und löscht seine Daten.'],
+              ['Getarnt', 'Name, Symbol und Mitteilungen verraten nicht, dass hier ein Messenger läuft.'],
+            ].map(([t, d]) => <div className="row" key={t}><span className="shield-check"><Icon.check /></span><span className="row-text"><span className="row-title">{t}</span><span className="row-detail">{d}</span></span></div>)}
+          </div>
+          <p className="hint">Sichtbar für den Server bleibt, wer wann mit wem schreibt – nicht, was.</p>
+        </Sheet>
+      )}
     </div>
   );
 }
@@ -192,9 +217,9 @@ export function PersonRow({ p, onClick, right }: { p: Person; onClick?: () => vo
   );
 }
 
-function NewChat({ onClose }: { onClose: () => void }) {
+function NewChat({ onClose, startGroup = false }: { onClose: () => void; startGroup?: boolean }) {
   const [query, setQuery] = useState('');
-  const [group, setGroup] = useState(false);
+  const [group, setGroup] = useState(startGroup);
   const [groupName, setGroupName] = useState('');
   const [picked, setPicked] = useState<Person[]>([]);
   const [busy, setBusy] = useState(false);

@@ -10,7 +10,8 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 ## Was drin ist
 
 - Anmeldung nur mit Einladungscode, Einladungslinks mit Ablaufdatum
-- Einzel- und Gruppenchats, immer verschlüsselt
+- Einzel- und Gruppenchats, immer verschlüsselt; „Neue Gruppe“ direkt oben in der Chatliste
+- Sicherheits-Anzeige oben in der Mitte, Antippen zeigt, was geschützt ist
 - Fotos, Videos, Dateien und Sprachnachrichten, ebenfalls verschlüsselt
 - Antworten, Reaktionen, Bearbeiten, „Für alle löschen“
 - Haken für gesendet und gelesen, „schreibt …“, online / zuletzt online

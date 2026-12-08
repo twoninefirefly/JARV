@@ -666,3 +666,29 @@ html, body { background: #000; }
 .lock-note b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lock-note i { font-style: normal; font-size: 12px; color: rgba(255, 255, 255, 0.55); flex: none; }
 .lock-note span { display: block; font-size: 14px; line-height: 1.25; color: rgba(255, 255, 255, 0.86); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* ---- security pill, top centre ---- */
+.head-actions { display: flex; gap: 8px; }
+.shield-pill {
+  position: relative; display: flex; align-items: center; gap: 7px; width: max-content; max-width: 100%; margin: -4px auto 8px; padding: 6px 12px 6px 10px; border-radius: 99px; overflow: hidden;
+  font-size: 10.5px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; white-space: nowrap; color: rgba(255, 255, 255, 0.62);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03)); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.16), 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.shield-pill svg { width: 14px; height: 14px; color: #d8c08a; flex: none; }
+.shield-pill b { font-weight: 700; color: #f5f5f7; }
+.shield-pill i { font-style: normal; padding-left: 7px; border-left: 0.5px solid rgba(255, 255, 255, 0.22); }
+.shield-dot { width: 6px; height: 6px; border-radius: 50%; background: #35d07f; box-shadow: 0 0 0 0 rgba(53, 208, 127, 0.6); animation: shield-pulse 2.4s ease-out infinite; flex: none; }
+.shield-pill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.16) 50%, transparent 60%); transform: translateX(-100%); animation: shield-sweep 5s ease-in-out infinite; pointer-events: none; }
+@keyframes shield-pulse { 70%, 100% { box-shadow: 0 0 0 7px rgba(53, 208, 127, 0); } }
+@keyframes shield-sweep { 0%, 60% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .shield-dot, .shield-pill::after { animation: none; } }
+@media (max-width: 370px) { .shield-pill i:last-child { display: none; } }
+.list-scroll:not(.settings) { padding-top: calc(var(--safe-t) + 150px); }
+.shield-hero { display: grid; justify-items: center; gap: 6px; padding: 18px 28px 20px; text-align: center; }
+.shield-hero span { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 22px; background: radial-gradient(circle at 30% 20%, #2a2a2e, #0c0c0e); box-shadow: inset 0 0 0 0.5px rgba(216, 192, 138, 0.5), 0 0 40px rgba(216, 192, 138, 0.14); color: #d8c08a; }
+.shield-hero span svg { width: 36px; height: 36px; }
+.shield-hero h3 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin-top: 8px; }
+.shield-hero p { color: var(--label2); font-size: 15px; line-height: 1.35; }
+.shield-list .row { align-items: flex-start; gap: 12px; }
+.shield-check { display: grid; place-items: center; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; background: rgba(53, 208, 127, 0.16); color: #35d07f; flex: none; }
+.shield-check svg { width: 13px; height: 13px; }

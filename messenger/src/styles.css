@@ -617,7 +617,9 @@ html, body { background: #000; }
 
 /* The name plate. */
 .wordmark { text-transform: uppercase; letter-spacing: 0.42em; margin-right: -0.42em; font-weight: 500; }
-.splash { background: #000; gap: 26px; animation: fade 0.6s ease-out; }
+.splash { background: #000; gap: 26px; }
+.splash img, .splash .wordmark { animation: fade 0.5s ease-out; }
+#root > .splash img, #root > .splash .wordmark { animation: none; }
 .splash img { width: 92px; height: 92px; border-radius: 26px; box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.16), 0 30px 80px rgba(255, 255, 255, 0.06); }
 .splash .wordmark { font-size: 17px; color: var(--label); }
 .splash .spinner { width: 18px; height: 18px; border-width: 2px; transition: opacity 0.3s; }

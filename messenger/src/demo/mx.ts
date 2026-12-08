@@ -459,7 +459,6 @@ const enter = (): void => {
   bump();
   if (welcomed) return;
   welcomed = true;
-  setTimeout(() => banner('Kimbo – Vorschau', 'Beispieldaten zum Durchklicken. Nichts wird gesendet oder gespeichert.', 'Hinweis'), 600);
   setTimeout(ringOnce, 25_000);
 };
 

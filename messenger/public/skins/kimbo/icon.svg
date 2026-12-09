@@ -11,6 +11,6 @@
     </linearGradient>
   </defs>
   <rect width="512" height="512" fill="url(#g)"/>
-  <circle cx="256" cy="256" r="112" fill="none" stroke="url(#m)" stroke-width="22"/>
-  <circle cx="256" cy="256" r="26" fill="url(#m)"/>
+  <circle cx="212" cy="256" r="106" fill="none" stroke="url(#m)" stroke-width="24"/>
+  <circle cx="300" cy="256" r="106" fill="none" stroke="url(#m)" stroke-width="24"/>
 </svg>

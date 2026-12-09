@@ -30,8 +30,8 @@ Error generating stack: `+e.message+`
     </linearGradient>
   </defs>
   <rect width="512" height="512" fill="url(#g)"/>
-  <circle cx="256" cy="256" r="112" fill="none" stroke="url(#m)" stroke-width="22"/>
-  <circle cx="256" cy="256" r="26" fill="url(#m)"/>
+  <circle cx="212" cy="256" r="106" fill="none" stroke="url(#m)" stroke-width="24"/>
+  <circle cx="300" cy="256" r="106" fill="none" stroke="url(#m)" stroke-width="24"/>
 </svg>
 `,Bt=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d3c0"/><stop offset="1" stop-color="#0d7a70"/></linearGradient></defs>

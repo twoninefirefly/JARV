@@ -696,7 +696,8 @@ html, body { background: #000; }
 .shield-check svg { width: 13px; height: 13px; }
 
 /* ---- colours to choose from: every look is dark, tone and accent differ ---- */
-html, body, .splash { background: var(--bg); }
+html, .splash { background: var(--bg); }
+body { background: transparent; }
 .online-dot, .reaction { border-color: var(--bg); }
 :root[data-theme='midnight'] {
   --bg: #05070d; --grouped: #05070d; --card: #0d1220; --chrome: #060912; --theirs: #111828;

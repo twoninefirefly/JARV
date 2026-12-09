@@ -25,6 +25,7 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Sprach- und Videoanrufe zu zweit, verschlüsselt, mit Stummschalten und Kamera aus
 - Schwarzes Erscheinungsbild mit graviertem Hintergrundmuster, kurzes Logo beim Öffnen, installierbar als App
 - Vier Farbstimmungen (Dark Mode, Midnight, Gold, Platin), umschaltbar oben in der Leiste
+- Vier Hintergründe zur Wahl (Wellen, Bänder, Raster, Ohne), erzeugt mit Seedream 5.5 und als Bilder in `public/backdrops/` abgelegt
 - App-Sperre mit Code, automatisches Sperren, Inhalt im App-Umschalter verborgen
 - Getarnte Mitteilungen: frei wählbarer Titel und Text, pro Kontakt eigener Text oder stumm, mit Beispielbild vom Sperrbildschirm
 - Neutrales Erscheinungsbild: Name und Symbol der App wählbar (Notizen, Kalender, Wetter, Fitness, Musik, Sounds, Podcasts, Rechner; eigene Symbole, keine Kopien fremder Marken)

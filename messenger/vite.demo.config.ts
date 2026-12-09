@@ -12,10 +12,10 @@ export default defineConfig({
   base: './',
   resolve: {
     alias: [
-      { find: /^\.\.?\/(mx|media|vault|skin)$/, replacement: fileURLToPath(new URL('./src/demo/', import.meta.url)) + '$1.ts' },
+      { find: /^\.\.?\/(mx|media|vault|skin|backdrop)$/, replacement: fileURLToPath(new URL('./src/demo/', import.meta.url)) + '$1.ts' },
       { find: 'matrix-js-sdk', replacement: demo('sdk') },
     ],
   },
   publicDir: false,
-  build: { outDir: 'dist-demo', rolldownOptions: { output: { codeSplitting: false } } },
+  build: { outDir: 'dist-demo', assetsInlineLimit: 2_000_000, rolldownOptions: { output: { codeSplitting: false } } },
 });

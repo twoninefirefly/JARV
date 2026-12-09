@@ -3,11 +3,12 @@ import { App } from './ui/App';
 import { boot } from './mx';
 import { applySkin } from './skin';
 import { applyTheme } from './theme';
-import './guilloche.css';
+import { applyBackdrop } from './backdrop';
 import './styles.css';
 
 applySkin();
 applyTheme();
+applyBackdrop();
 
 createRoot(document.getElementById('root')!).render(<App />);
 void boot();

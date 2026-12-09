@@ -5,8 +5,9 @@ import { updateVault, vault } from '../vault';
 import { Avatar, Row, Sheet, Toggle } from './bits';
 import { blocked, setBlocked } from './Info';
 import { ActivityEditor } from './Activity';
-import { LockSettings, NotifySettings, SkinPicker } from './Security';
+import { BackdropPicker, LockSettings, NotifySettings, SkinPicker } from './Security';
 import { currentSkin } from '../skin';
+import { currentBackdrop } from '../backdrop';
 
 let installPrompt: any = null;
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -25,6 +26,7 @@ export function Settings() {
   const [confirmOut, setConfirmOut] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const [skins, setSkins] = useState(false);
+  const [backdrop, setBackdrop] = useState(false);
   const activity = activityOf(me());
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
   const ios = /iPhone|iPad/.test(navigator.userAgent);
@@ -96,6 +98,7 @@ export function Settings() {
         <LockSettings />
         <div className="group">
           <Row title="Erscheinungsbild" detail={`Die App heißt auf diesem Gerät „${currentSkin().name}“.`} onClick={() => setSkins(true)} />
+          <Row title="Hintergrund" detail={`Muster hinter den Nachrichten: ${currentBackdrop().label}.`} onClick={() => setBackdrop(true)} />
         </div>
 
         <h4 className="group-title">Sicherheit</h4>
@@ -147,6 +150,7 @@ export function Settings() {
         <p className="version">Version 0.2 · Prototyp</p>
       </div>
       {skins && <SkinPicker onClose={() => setSkins(false)} />}
+      {backdrop && <BackdropPicker onClose={() => setBackdrop(false)} />}
       {activityOpen && <ActivityEditor onClose={() => setActivityOpen(false)} />}
       {removing && <RemoveDevice device={removing} onClose={() => { setRemoving(null); void loadDevices(); }} />}
     </div>

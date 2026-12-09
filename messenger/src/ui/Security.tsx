@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { bump, lockNow, logout, previewNotification, unlockApp } from '../mx';
 import { SKINS, applySkin, currentSkin, skinIcon } from '../skin';
+import { BACKDROPS, applyBackdrop, backdropThumb, currentBackdrop } from '../backdrop';
 import { PIN_MIN, attemptsLeft, hasPin, setPin, unlock, updateVault, vault, type Disguise } from '../vault';
 import { Icon, Row, Sheet, Toggle } from './bits';
 
@@ -176,6 +177,34 @@ export function SkinPicker({ onClose }: { onClose: () => void }) {
         ))}
       </div>
       <p className="hint">Ist die App schon installiert, entferne sie vom Home-Bildschirm und füge sie neu hinzu. Auf dem iPhone kannst du den Namen beim Hinzufügen zusätzlich frei ändern.</p>
+    </Sheet>
+  );
+}
+
+/** The picture behind the screens. Kept on this device only. */
+export function BackdropPicker({ onClose }: { onClose: () => void }) {
+  const [active, setActive] = useState(currentBackdrop().id);
+  return (
+    <Sheet title="Hintergrund" onClose={onClose}>
+      <p className="lead">Das gravierte Muster hinter den Chats. Bei Gold und Midnight färbt es sich mit.</p>
+      <div className="backdrops">
+        {BACKDROPS.map((b) => (
+          <button
+            key={b.id}
+            className={`backdrop ${active === b.id ? 'on' : ''}`}
+            aria-pressed={active === b.id}
+            onClick={() => {
+              applyBackdrop(b.id);
+              setActive(b.id);
+              bump();
+            }}
+          >
+            <span className="sheet-thumb" style={{ backgroundImage: backdropThumb(b) ? `url("${backdropThumb(b)}")` : undefined }} />
+            <span>{b.label}</span>
+          </button>
+        ))}
+      </div>
+      <p className="hint">Bleibt nur auf diesem Gerät. „Ohne“ lässt den Hintergrund schlicht schwarz.</p>
     </Sheet>
   );
 }

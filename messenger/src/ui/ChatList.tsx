@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { EventStatus, EventType, type MatrixEvent, type Room } from 'matrix-js-sdk';
 import { app, chatRooms, clock, createGroup, dayLabel, dmPartner, isOnline, lastVisibleEvent, me, mx, openDirectChat, toUserId, useApp } from '../mx';
 import { Avatar, Icon, Sheet, Ticks } from './bits';
+import { currentTheme, nextTheme } from '../theme';
 import { openChat } from './App';
 import { Lobby } from './Activity';
 
@@ -110,6 +111,7 @@ export function ChatList() {
   const [query, setQuery] = useState('');
   const [composing, setComposing] = useState<false | 'chat' | 'group'>(false);
   const [shield, setShield] = useState(false);
+  const [theme, setTheme] = useState(currentTheme());
   const rooms = chatRooms().filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()));
   const syncState = mx().getSyncState();
   const offline = syncState === 'ERROR' || syncState === 'RECONNECTING';
@@ -117,11 +119,16 @@ export function ChatList() {
   return (
     <div className="list-view">
       <header className="list-head glass">
-        <button className="shield-pill" onClick={() => setShield(true)} aria-label="Sicherheit: Ende-zu-Ende verschlüsselt, Details anzeigen">
-          <span className="shield-dot" />
-          <Icon.shield />
-          <b>Ende-zu-Ende</b><i>AES-256</i><i>Niemand liest mit</i>
-        </button>
+        <div className="shield-pill">
+          <button onClick={() => setShield(true)} aria-label="Sicherheit: Ende-zu-Ende verschlüsselt, Details anzeigen">
+            <span className="shield-dot" />
+            <Icon.shield />
+            <b>Ende-zu-Ende</b><i>AES-256</i>
+          </button>
+          <button className="theme-btn" onClick={() => setTheme(nextTheme())} aria-label={`Farbe wechseln, jetzt ${theme.label}`}>
+            <span className="theme-swatch" />{theme.label}
+          </button>
+        </div>
         <div className="list-head-row">
           <h1>Chats</h1>
           <span className="head-actions">
@@ -154,7 +161,7 @@ export function ChatList() {
             {[
               ['Ende-zu-Ende verschlüsselt', 'Nachrichten, Fotos, Sprachnachrichten und Anrufe. Nur du und dein Gegenüber haben die Schlüssel.'],
               ['AES-256', 'Jede Nachricht wird mit einem 256-Bit-Schlüssel verschlossen. Derselbe Standard wie bei Banken und Behörden.'],
-              ['Niemand liest mit', 'Auch der eigene Server sieht nur Zahlensalat. Keine Werbung, keine Auswertung.'],
+              ['Kein Mitlesen', 'Auch der eigene Server sieht nur Zahlensalat. Keine Werbung, keine Auswertung.'],
               ['Nur auf Einladung', 'Kein öffentliches Verzeichnis, keine Fremden, keine Verbindung zu anderen Servern.'],
               ['Code-Sperre mit Selbstschutz', 'Nach 10 falschen Codes meldet sich dieses Gerät ab und löscht seine Daten.'],
               ['Getarnt', 'Name, Symbol und Mitteilungen verraten nicht, dass hier ein Messenger läuft.'],

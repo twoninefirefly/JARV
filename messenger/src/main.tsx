@@ -2,9 +2,12 @@ import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
 import { boot } from './mx';
 import { applySkin } from './skin';
+import { applyTheme } from './theme';
+import './guilloche.css';
 import './styles.css';
 
 applySkin();
+applyTheme();
 
 createRoot(document.getElementById('root')!).render(<App />);
 void boot();

@@ -23,7 +23,8 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Mehrere Geräte pro Konto, Geräte aus der Ferne abmelden
 - Wiederherstellungsschlüssel für neue Geräte, Zurücksetzen bei Verlust
 - Sprach- und Videoanrufe zu zweit, verschlüsselt, mit Stummschalten und Kamera aus
-- Schwarzes Erscheinungsbild, kurzes Logo beim Öffnen, installierbar als App
+- Schwarzes Erscheinungsbild mit graviertem Hintergrundmuster, kurzes Logo beim Öffnen, installierbar als App
+- Vier Farbstimmungen (Dark Mode, Midnight, Gold, Platin), umschaltbar oben in der Leiste
 - App-Sperre mit Code, automatisches Sperren, Inhalt im App-Umschalter verborgen
 - Getarnte Mitteilungen: frei wählbarer Titel und Text, pro Kontakt eigener Text oder stumm, mit Beispielbild vom Sperrbildschirm
 - Neutrales Erscheinungsbild: Name und Symbol der App wählbar (Notizen, Kalender, Wetter, Fitness, Musik, Sounds, Podcasts, Rechner; eigene Symbole, keine Kopien fremder Marken)

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Direction, EventStatus, EventType, RelationType, type MatrixEvent, type Room } from 'matrix-js-sdk';
-import { EXPIRE_FIELD, acceptIdentity, activityOf, bump, changedIdentities, clock, dayLabel, dmPartner, expireMs, expiresAt, isVisibleEvent, markRead, me, mx, offline, presenceLine, startCall, useApp, waitingCount } from '../mx';
+import { EXPIRE_FIELD, acceptIdentity, activityOf, bump, changedIdentities, clock, dayLabel, dmPartner, expireMs, expiresAt, isVisibleEvent, markRead, me, mx, indexLoaded, offline, presenceLine, startCall, useApp, waitingCount } from '../mx';
 import { decryptedUrl, uploadEncrypted, useUrl, type EncryptedFile } from '../media';
 import { Avatar, Icon, Ticks, colorFor } from './bits';
 import { roomAvatar, senderName, summarize, systemLine, tickState } from './ChatList';
@@ -68,6 +68,8 @@ export function ChatView({ room }: { room: Room }) {
     if (!room.getLiveTimeline().getPaginationToken(Direction.Backward)) return;
     prepending.current = true;
     await mx().scrollback(room, 40).catch(() => {});
+    // What was just fetched belongs in the search list as well.
+    indexLoaded();
     bump();
     setTimeout(() => (prepending.current = false), 400);
   };

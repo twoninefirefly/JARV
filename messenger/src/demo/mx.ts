@@ -778,3 +778,42 @@ export function waitingCount(): number {
 export async function sendWaiting(_force = false): Promise<void> {}
 
 export function dropWaiting(_ev: any): void {}
+
+// ---- searching inside messages ---------------------------------------------
+// The preview searches the handful of messages it carries, right in memory.
+
+export type Hit = { id: string; roomId: string; ts: number; sender: string; text: string };
+
+export function searchEnabled(): boolean {
+  return true;
+}
+
+export async function setSearchEnabled(_on: boolean): Promise<void> {}
+
+export function indexLoaded(): void {}
+
+export async function indexSize(): Promise<number> {
+  return chatRooms().reduce((n, r: any) => n + r.getLiveTimeline().getEvents().length, 0);
+}
+
+export async function findMessages(query: string, limit = 60): Promise<Hit[]> {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const out: Hit[] = [];
+  for (const room of chatRooms()) {
+    for (const ev of room.getLiveTimeline().getEvents()) {
+      const c = ev.getContent?.() ?? {};
+      if (c.file || (c.msgtype && c.msgtype !== 'm.text')) continue;
+      const text = String(c.body ?? '');
+      if (!text.trim() || ev.isRedacted?.()) continue;
+      const low = text.toLowerCase();
+      if (words.every((w) => low.includes(w))) {
+        out.push({ id: ev.getId(), roomId: room.roomId, ts: ev.getTs(), sender: ev.getSender(), text });
+      }
+    }
+  }
+  out.sort((a, b) => b.ts - a.ts);
+  return out.slice(0, limit);
+}
+
+export async function setSearch(_on: boolean): Promise<void> {}

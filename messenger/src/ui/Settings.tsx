@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { IMyDevice } from 'matrix-js-sdk';
-import { activityOf, app, bump, logout, me, mx, refreshCallRelay, saveSettings, useApp } from '../mx';
+import { activityOf, app, bump, logout, me, mx, refreshCallRelay, indexSize, saveSettings, searchEnabled, setSearch, useApp } from '../mx';
 import { updateVault, vault } from '../vault';
 import { Avatar, Icon, Row, Sheet, Toggle } from './bits';
 import { blocked, setBlocked } from './Info';
@@ -84,6 +84,10 @@ export function Settings() {
         <div className="group">
           <Row title="Online-Status zeigen" detail="Wenn aus, siehst du auch den Status anderer nicht." right={<Toggle label="Online-Status zeigen" on={s.showOnline} onChange={(v) => void saveSettings({ showOnline: v })} />} />
           <Row title="Lesebestätigungen" detail="Andere sehen, wann du ihre Nachrichten gelesen hast." right={<Toggle label="Lesebestätigungen" on={s.readReceipts} onChange={(v) => void saveSettings({ readReceipts: v })} />} />
+        </div>
+
+        <div className="group">
+          <SearchRow />
         </div>
 
         <div className="group">
@@ -219,5 +223,42 @@ function RemoveDevice({ device, onClose }: { device: IMyDevice; onClose: () => v
         <button className="primary danger" disabled={busy}>Gerät abmelden</button>
       </form>
     </Sheet>
+  );
+}
+
+
+/**
+ * The search inside messages needs a list of the texts on this device. This
+ * says so plainly and lets it be switched off.
+ */
+function SearchRow() {
+  const [on, setOn] = useState(searchEnabled());
+  const [size, setSize] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void indexSize().then((n) => alive && setSize(n));
+    return () => {
+      alive = false;
+    };
+  }, [on]);
+  return (
+    <Row
+      title="In Nachrichten suchen"
+      detail={
+        on
+          ? `Dafür liegt eine Liste der Nachrichtentexte auf diesem Gerät${size ? ` (${size} Nachrichten)` : ''}. Sie geht nirgendwo hin und wird beim Löschen des Geräts mitgelöscht.`
+          : 'Aus. Die Suche findet dann nur noch Chat-Namen, und auf dem Gerät liegt keine Liste der Texte.'
+      }
+      right={
+        <Toggle
+          label="In Nachrichten suchen"
+          on={on}
+          onChange={(v) => {
+            setOn(v);
+            void setSearch(v).then(() => void indexSize().then(setSize));
+          }}
+        />
+      }
+    />
   );
 }

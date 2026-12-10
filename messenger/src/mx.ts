@@ -28,6 +28,8 @@ import { ACTIVITY_MAX, EXPIRY_ROOM, clock, packActivity, parseActivity, relative
 export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from './shared';
 import { decodeKey, hasPin, openVault, randomKey, unlock, updateVault, vault, wipeDevice, type Session } from './vault';
 import { tryDecoy } from './decoy';
+import { forget, forgetRoom, remember, searchEnabled, setSearchEnabled } from './search';
+export { findMessages, indexSize, searchEnabled, type Hit } from './search';
 
 /** Same origin in production; the dev server proxies /_matrix to the homeserver. */
 export const BASE: string = import.meta.env.VITE_HOMESERVER || window.location.origin;
@@ -310,6 +312,7 @@ function installGuards(): void {
     if (armed() && !document.hidden && Date.now() - lastInput >= Math.max(limit(), 300_000)) lockNow();
     expireActivities();
     sweepExpired();
+    indexLoaded();
   }, 15_000);
   window.addEventListener('online', () => void sendWaiting(true));
   // A connection can come back without the browser noticing, so this keeps asking.
@@ -348,8 +351,29 @@ async function start(session: Session, password?: string): Promise<void> {
   });
   client.on(RoomEvent.Timeline, (ev, room, toStart) => {
     bump();
+    if (room) indexEvent(room, ev);
     if (!toStart && room) notify(ev, room);
   });
+  // A message that arrives encrypted is only readable a moment later.
+  client.on(MatrixEventEvent.Decrypted, (ev) => {
+    const room = client.getRoom(ev.getRoomId() ?? '');
+    if (room) indexEvent(room, ev);
+  });
+  client.on(MatrixEventEvent.Replaced, (ev) => {
+    const room = client.getRoom(ev.getRoomId() ?? '');
+    if (room) indexEvent(room, ev);
+  });
+  client.on(RoomEvent.Redaction, (ev) => {
+    // Which message a deletion refers to sits at the top level in older chats
+    // and inside the content in newer ones.
+    const e = ev.event as { redacts?: string };
+    const gone = e.redacts ?? (ev.getContent() as { redacts?: string }).redacts;
+    if (gone) {
+      indexed.delete(gone);
+      void forget(gone);
+    }
+  });
+  client.on(ClientEvent.DeleteRoom, (roomId) => void forgetRoom(roomId));
   for (const name of [
     RoomEvent.Receipt,
     RoomEvent.Redaction,
@@ -419,6 +443,7 @@ async function start(session: Session, password?: string): Promise<void> {
   await firstSync;
 
   loadSettings(await fetchAccountData(client, SETTINGS_EVENT).catch(() => null));
+  indexLoaded();
   void applyPresence(app.settings, true);
   for (const room of client.getRooms()) {
     if (room.getMyMembership() === 'invite') void acceptInvite(room.roomId);
@@ -760,6 +785,9 @@ function sweepExpired(): void {
       if (!isExpired(ev) || ev.isRedacted()) continue;
       hidden = true;
       const id = ev.getId();
+      // A message that deletes itself must leave the search list too, or the
+      // search would hand it back after it is gone from the chat.
+      if (id) void forget(id);
       if (id?.startsWith('$') && ev.getSender() === client.getUserId() && !expiredRedacted.has(id)) {
         expiredRedacted.add(id);
         void client.redactEvent(room.roomId, id).catch(() => expiredRedacted.delete(id));
@@ -993,4 +1021,57 @@ export function dropWaiting(ev: MatrixEvent): void {
   // Takes the message out of the chat as well; nothing of it is left behind.
   mx().cancelPendingEvent(ev);
   bump();
+}
+
+
+// ---- the local search list -------------------------------------------------
+
+/** Message ids already written down, so a sweep does not rewrite them. */
+const indexed = new Set<string>();
+
+/** Put one message into the local search list, if it is one with words in it. */
+function indexEvent(room: Room, ev: MatrixEvent): void {
+  if (!searchEnabled()) return;
+  const id = ev.getId();
+  if (!id?.startsWith('$')) return;
+  if (ev.isRedacted() || isExpired(ev)) {
+    indexed.add(id);
+    void forget(id);
+    return;
+  }
+  if (ev.getType() !== EventType.RoomMessage) return;
+  const c = ev.getContent();
+  const kind = c.msgtype ?? 'm.text';
+  // Pictures, voice notes and files carry only a file name as their text.
+  if (c.file || (kind !== 'm.text' && kind !== 'm.notice' && kind !== 'm.emote')) return;
+  const text = String(c.body ?? '');
+  if (!text.trim()) return;
+  indexed.add(id);
+  void remember({ id, roomId: room.roomId, ts: ev.getTs(), sender: ev.getSender() ?? '', text });
+}
+
+/**
+ * Write down everything the client has in memory and has not seen before.
+ * Runs after the first sync and whenever older messages were fetched, so the
+ * search covers what has been scrolled through, not only what has just arrived.
+ */
+export function indexLoaded(): void {
+  const client = app.client;
+  if (!client || !searchEnabled()) return;
+  for (const room of client.getRooms()) {
+    for (const ev of room.getLiveTimeline().getEvents()) {
+      const id = ev.getId();
+      if (!id) continue;
+      // Deleted and expired ones are checked every time, so the search never
+      // hands back a message that is no longer in the chat.
+      if (!indexed.has(id) || ev.isRedacted() || isExpired(ev)) indexEvent(room, ev);
+    }
+  }
+}
+
+/** Turn the search list on or off, and build it up again when it is turned on. */
+export async function setSearch(on: boolean): Promise<void> {
+  await setSearchEnabled(on);
+  indexed.clear();
+  if (on) indexLoaded();
 }

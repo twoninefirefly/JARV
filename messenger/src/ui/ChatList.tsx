@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { EventStatus, EventType, type MatrixEvent, type Room } from 'matrix-js-sdk';
-import { app, chatRooms, clock, createGroup, dayLabel, dmPartner, isOnline, lastVisibleEvent, me, mx, openDirectChat, toUserId, useApp, waitingToSend } from '../mx';
+import { app, chatRooms, clock, createGroup, dayLabel, dmPartner, findMessages, isOnline, lastVisibleEvent, me, mx, openDirectChat, searchEnabled, toUserId, useApp, waitingToSend, type Hit } from '../mx';
 import { Avatar, Icon, Sheet, Ticks } from './bits';
 import { currentTheme, nextTheme } from '../theme';
 import { openChat } from './App';
@@ -139,20 +139,25 @@ export function ChatList() {
         </div>
         <label className="search">
           <Icon.search />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Suchen" aria-label="Chats durchsuchen" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Suchen" aria-label="Chats und Nachrichten durchsuchen" />
         </label>
         {offline && <p className="offline-note">Keine Verbindung – es wird erneut versucht …</p>}
       </header>
       <div className="list-scroll">
         {!query && <Lobby />}
-        {rooms.length === 0 ? (
+        {rooms.length === 0 && !query && (
           <div className="list-empty">
-            <p>{query ? 'Kein Chat gefunden.' : 'Noch keine Chats.'}</p>
-            {!query && <button className="secondary" onClick={() => setComposing('chat')}>Ersten Chat beginnen</button>}
+            <p>Noch keine Chats.</p>
+            <button className="secondary" onClick={() => setComposing('chat')}>Ersten Chat beginnen</button>
           </div>
-        ) : (
-          rooms.map((r) => <ChatRow key={r.roomId} room={r} />)
         )}
+        {rooms.length > 0 && (
+          <>
+            {query && <div className="find-head">Chats</div>}
+            {rooms.map((r) => <ChatRow key={r.roomId} room={r} />)}
+          </>
+        )}
+        {query && <MessageHits query={query} noChats={rooms.length === 0} />}
       </div>
       {composing && <NewChat startGroup={composing === 'group'} onClose={() => setComposing(false)} />}
       {shield && (
@@ -291,4 +296,65 @@ function NewChat({ onClose, startGroup = false }: { onClose: () => void; startGr
       </div>
     </Sheet>
   );
+}
+
+
+/**
+ * What the search finds inside messages. The texts come from the list this
+ * device keeps for itself; nothing is asked of the server, so nobody learns
+ * what is being looked for.
+ */
+function MessageHits({ query, noChats }: { query: string; noChats: boolean }) {
+  const [hits, setHits] = useState<Hit[] | null>(null);
+  const term = query.trim();
+
+  useEffect(() => {
+    let alive = true;
+    setHits(null);
+    const t = setTimeout(() => void findMessages(term).then((found) => alive && setHits(found)), 120);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [term]);
+
+  if (!searchEnabled()) {
+    return noChats ? <div className="list-empty"><p>Kein Chat gefunden.</p><p className="hint">Die Suche in Nachrichten ist in den Einstellungen ausgeschaltet.</p></div> : null;
+  }
+  if (hits === null) return null;
+  if (hits.length === 0) {
+    return noChats ? <div className="list-empty"><p>Nichts gefunden.</p></div> : null;
+  }
+  return (
+    <>
+      <div className="find-head">Nachrichten</div>
+      {hits.map((hit) => <HitRow key={hit.id} hit={hit} term={term} />)}
+    </>
+  );
+}
+
+function HitRow({ hit, term }: { hit: Hit; term: string }) {
+  const room = mx().getRoom(hit.roomId);
+  if (!room) return null;
+  const who = hit.sender === me() ? 'Du' : senderName(room, hit.sender);
+  return (
+    <button className="chat-row hit" onClick={() => openChat(hit.roomId)}>
+      <Avatar id={roomAvatar(room).id} name={room.name} mxc={roomAvatar(room).mxc} size={44} />
+      <span className="chat-row-main">
+        <span className="chat-row-top">
+          <span className="chat-row-name">{room.name}</span>
+          <span className="chat-row-time">{dayLabel(hit.ts)}</span>
+        </span>
+        <span className="chat-row-preview">{who}: {snippet(hit.text, term)}</span>
+      </span>
+    </button>
+  );
+}
+
+/** The part of the message around the word that was looked for. */
+function snippet(text: string, term: string): string {
+  const first = term.split(/\s+/)[0]?.toLowerCase() ?? '';
+  const at = text.toLowerCase().indexOf(first);
+  if (at <= 36) return text.slice(0, 90);
+  return '… ' + text.slice(at - 24, at + 66);
 }

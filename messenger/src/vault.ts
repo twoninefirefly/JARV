@@ -2,6 +2,7 @@
 // login, the key that encrypts the local message-key database, and the private
 // notification texts. With an app lock set, that record is encrypted with a key
 // derived from the passcode and nothing readable is left on the device.
+import { clearIndex } from './search';
 
 export type Session = {
   userId: string;
@@ -223,6 +224,8 @@ export async function setPin(pin: string | null): Promise<void> {
 
 /** Remove every trace of the account from this device: login, keys, caches. */
 export async function wipeDevice(): Promise<void> {
+  // Closes the search list's connection first, so deleting it cannot block.
+  await clearIndex();
   key = null;
   salt = null;
   data = fresh();

@@ -884,3 +884,14 @@ html[data-theme='midnight'] body::before, html[data-theme='midnight'] .pane-chat
   line-height: 1.35;
 }
 .outbox svg { flex: none; color: var(--warn, #f0b429); }
+
+/* ---- what the search found ---------------------------------------------- */
+
+.find-head {
+  padding: 14px 16px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--label2);
+}
+.chat-row.hit .chat-row-preview { color: var(--label2); }

@@ -10,10 +10,10 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(new URL('assets/', from), new URL('assets/', out), { recursive: true });
 
-const icon = `data:image/svg+xml,${encodeURIComponent(readFileSync(new URL('kimbo/icon.svg', skins), 'utf8'))}`;
-const html = readFileSync(new URL('index.html', from), 'utf8')
-  .replaceAll('"/skins/', '"skins/')
-  .replace('<div id="root"></div>', `<div id="root"><div class="splash"><span class="mark"><img src="${icon}" alt=""></span><span class="wordmark">Kimbo</span></div></div>`);
+// The page used to carry a drawn-in Kimbo splash so a cold start showed
+// something. It showed the name before the app knew which disguise was picked,
+// so the neutral placeholder from index.html does that job now.
+const html = readFileSync(new URL('index.html', from), 'utf8').replaceAll('"/skins/', '"skins/');
 writeFileSync(new URL('index.html', out), html);
 writeFileSync(new URL('.nojekyll', out), '');
 

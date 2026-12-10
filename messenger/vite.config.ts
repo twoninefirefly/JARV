@@ -8,7 +8,22 @@ const homeserver = process.env.KIMBO_HOMESERVER ?? 'http://localhost:8008';
 export default defineConfig({
   plugins: [react()],
   optimizeDeps: { exclude: ['@matrix-org/matrix-sdk-crypto-wasm'] },
-  build: { target: 'es2022' },
+  build: {
+    target: 'es2022',
+    // Split once, cache long: the Matrix library barely changes between
+    // releases of the app, so a returning device downloads only the small app
+    // chunk instead of everything again.
+    rollupOptions: {
+      output: {
+        advancedChunks: {
+          groups: [
+            { name: 'matrix', test: /node_modules[\\/]matrix-js-sdk[\\/]/ },
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   server: { port: 5199, proxy: { '/_matrix': homeserver } },
   preview: { port: 5199, proxy: { '/_matrix': homeserver } },
 });

@@ -11,6 +11,8 @@ applyTheme();
 applyBackdrop();
 
 createRoot(document.getElementById('root')!).render(<App />);
+// The app has drawn its first screen; the placeholder from index.html can go.
+document.getElementById('boot')?.remove();
 void boot();
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

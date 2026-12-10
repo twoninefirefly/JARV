@@ -18,6 +18,10 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Shown while the app's code is still loading. Deliberately says nothing:
+         no name, no logo, so a disguise is never given away on a cold start.
+         Removed as soon as the app has drawn its first screen. -->
+    <div id="boot"><span class="boot-spin"></span></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

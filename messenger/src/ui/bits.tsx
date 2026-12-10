@@ -38,10 +38,20 @@ export const Icon = {
 };
 
 /** One tick: sent. Two ticks: read. */
-export function Ticks({ state }: { state: 'sending' | 'sent' | 'read' | 'failed' }) {
-  if (state === 'sending') {
+export function Ticks({ state }: { state: 'sending' | 'sent' | 'read' | 'failed' | 'waiting' }) {
+  if (state === 'sending' || state === 'waiting') {
     return (
-      <svg className="ticks" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.600" strokeLinecap="round" aria-label="wird gesendet">
+      <svg
+        className={`ticks ${state}`}
+        width="14"
+        height="14"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.600"
+        strokeLinecap="round"
+        aria-label={state === 'waiting' ? 'wartet auf Verbindung' : 'wird gesendet'}
+      >
         <circle cx="8" cy="8" r="6" />
         <path d="M8 4.500V8l2.200 1.500" />
       </svg>

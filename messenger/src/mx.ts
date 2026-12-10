@@ -11,6 +11,7 @@ import {
   RoomMemberEvent,
   RoomStateEvent,
   SetPresence,
+  EventStatus,
   UserEvent,
   Method,
   createClient,
@@ -310,6 +311,9 @@ function installGuards(): void {
     expireActivities();
     sweepExpired();
   }, 15_000);
+  window.addEventListener('online', () => void sendWaiting(true));
+  // A connection can come back without the browser noticing, so this keeps asking.
+  window.setInterval(() => void sendWaiting(), 8000);
 }
 
 async function start(session: Session, password?: string): Promise<void> {
@@ -339,6 +343,7 @@ async function start(session: Session, password?: string): Promise<void> {
   client.on(ClientEvent.Sync, (state, _prev, data) => {
     // The server no longer knows this login (signed out elsewhere, account removed).
     if (state === 'ERROR' && (data?.error as any)?.errcode === 'M_UNKNOWN_TOKEN') void logout();
+    if (state === 'SYNCING') void sendWaiting(true);
     bump();
   });
   client.on(RoomEvent.Timeline, (ev, room, toStart) => {
@@ -911,4 +916,81 @@ export async function safetyNumber(userId: string): Promise<string | null> {
     groups.push(String(n).padStart(5, '0'));
   }
   return groups.join(' ');
+}
+
+// ---- messages that wait for a connection -----------------------------------
+
+/**
+ * A message written without a connection is not lost. The client keeps it in
+ * the chat, marked as waiting, and sends it again as soon as the device is back
+ * online. Nothing of it goes anywhere else in the meantime: it stays in this
+ * tab's memory, exactly like the key that would encrypt it.
+ */
+const SEND_TRIES = 8;
+const tries = new Map<string, number>();
+let retrying = false;
+
+/** What the browser thinks about the connection. Unknown counts as online. */
+export function offline(): boolean {
+  return 'onLine' in navigator && !navigator.onLine;
+}
+
+function pendingKey(ev: MatrixEvent): string {
+  return ev.getTxnId() ?? ev.getId() ?? '';
+}
+
+/** Every message of ours the server has not accepted yet. */
+function unsent(client: MatrixClient): { room: Room; ev: MatrixEvent }[] {
+  const out: { room: Room; ev: MatrixEvent }[] = [];
+  for (const room of client.getRooms()) {
+    for (const ev of room.getLiveTimeline().getEvents()) {
+      if (ev.status === EventStatus.NOT_SENT && ev.getSender() === client.getUserId()) out.push({ room, ev });
+    }
+  }
+  return out;
+}
+
+/** True while this message is still queued for another attempt. */
+export function waitingToSend(ev: MatrixEvent): boolean {
+  if (ev.status !== EventStatus.NOT_SENT) return false;
+  return offline() || (tries.get(pendingKey(ev)) ?? 0) < SEND_TRIES;
+}
+
+/** How many of our messages are still waiting, for the note above the composer. */
+export function waitingCount(): number {
+  const client = app.client;
+  if (!client) return 0;
+  return unsent(client).filter(({ ev }) => waitingToSend(ev)).length;
+}
+
+/**
+ * Try the waiting messages again. Called when the browser reports a connection,
+ * when the sync recovers, and every few seconds while something is waiting.
+ */
+export async function sendWaiting(force = false): Promise<void> {
+  const client = app.client;
+  if (!client || retrying || offline()) return;
+  const queue = unsent(client);
+  if (queue.length === 0) return;
+  retrying = true;
+  try {
+    for (const { room, ev } of queue) {
+      const key = pendingKey(ev);
+      const done = tries.get(key) ?? 0;
+      if (!force && done >= SEND_TRIES) continue;
+      tries.set(key, done + 1);
+      await client.resendEvent(ev, room).catch(() => {});
+    }
+  } finally {
+    retrying = false;
+    bump();
+  }
+}
+
+/** Drop a waiting message for good. */
+export function dropWaiting(ev: MatrixEvent): void {
+  tries.delete(pendingKey(ev));
+  // Takes the message out of the chat as well; nothing of it is left behind.
+  mx().cancelPendingEvent(ev);
+  bump();
 }

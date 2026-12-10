@@ -836,3 +836,29 @@ html[data-theme='midnight'] body::before, html[data-theme='midnight'] .pane-chat
 .decoy-msg.mine .decoy-who { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
 .decoy-msg input { height: 38px; border-radius: 12px; background: var(--card); border: 0; padding: 0 12px; color: inherit; font-size: 15px; width: 100%; }
 .decoy-x { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--label2); }
+
+/* ---- messages waiting for a connection ---------------------------------- */
+
+/* A waiting message keeps its clock, but pulses gently so it reads as pending
+   rather than sent. */
+.ticks.waiting { color: var(--warn, #f0b429); animation: wait-pulse 1.8s ease-in-out infinite; }
+.msg.mine .meta .ticks.waiting { color: #fff; opacity: 0.9; }
+@keyframes wait-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.outbox {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 12px 6px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--warn, #f0b429) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn, #f0b429) 28%, transparent);
+  color: var(--label);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.outbox svg { flex: none; color: var(--warn, #f0b429); }

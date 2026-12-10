@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Direction, EventStatus, EventType, RelationType, type MatrixEvent, type Room } from 'matrix-js-sdk';
-import { EXPIRE_FIELD, acceptIdentity, activityOf, bump, changedIdentities, clock, dayLabel, dmPartner, expireMs, expiresAt, isVisibleEvent, markRead, me, mx, presenceLine, startCall, useApp } from '../mx';
+import { EXPIRE_FIELD, acceptIdentity, activityOf, bump, changedIdentities, clock, dayLabel, dmPartner, expireMs, expiresAt, isVisibleEvent, markRead, me, mx, offline, presenceLine, startCall, useApp, waitingCount } from '../mx';
 import { decryptedUrl, uploadEncrypted, useUrl, type EncryptedFile } from '../media';
 import { Avatar, Icon, Ticks, colorFor } from './bits';
 import { roomAvatar, senderName, summarize, systemLine, tickState } from './ChatList';
@@ -159,6 +159,7 @@ export function ChatView({ room }: { room: Room }) {
         </div>
       </div>
 
+      <OutboxNote />
       <Composer
         room={room}
         reply={reply}
@@ -629,6 +630,12 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
   };
 
   const sendFile = async (blob: Blob, name: string, extra?: Record<string, unknown>, patchInfo?: Record<string, unknown>) => {
+    // A file has to be uploaded before it can be sent, and that needs a line.
+    // Text waits in the chat until the connection is back; a file cannot.
+    if (offline()) {
+      setError('Ohne Verbindung lassen sich keine Dateien senden. Text wartet und geht später raus.');
+      return;
+    }
     setUploads((n) => n + 1);
     setError('');
     try {
@@ -639,7 +646,7 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
       onDone();
       await mx().sendMessage(room.roomId, content as any);
     } catch (e) {
-      setError(e instanceof Error && /50 MB|Foto/.test(e.message) ? e.message : 'Senden fehlgeschlagen.');
+      setError(e instanceof Error && /50 MB|Foto/.test(e.message) ? e.message : 'Senden fehlgeschlagen. Versuch es nochmal.');
     } finally {
       setUploads((n) => n - 1);
     }
@@ -802,5 +809,22 @@ function AttachSheet({ files, onClose, onSend }: { files: File[]; onClose: () =>
       <p className="hint">Zusammen {mb < 0.1 ? '<0,1' : mb.toFixed(1)} MB.</p>
       <button className="primary" disabled={list.length === 0} onClick={() => onSend(list)}>Senden</button>
     </Sheet>
+  );
+}
+
+/**
+ * Written without a connection, a message stays in the chat and goes out by
+ * itself later. This line says so, so nobody retypes it.
+ */
+function OutboxNote() {
+  useApp();
+  const n = waitingCount();
+  if (n === 0) return null;
+  return (
+    <div className="outbox" role="status">
+      <Icon.timer />
+      {offline() ? 'Keine Verbindung. ' : 'Server nicht erreichbar. '}
+      {n === 1 ? 'Deine Nachricht geht raus, sobald es wieder klappt.' : `${n} Nachrichten gehen raus, sobald es wieder klappt.`}
+    </div>
   );
 }

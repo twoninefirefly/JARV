@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { EventStatus, EventType, type MatrixEvent, type Room } from 'matrix-js-sdk';
-import { app, chatRooms, clock, createGroup, dayLabel, dmPartner, isOnline, lastVisibleEvent, me, mx, openDirectChat, toUserId, useApp } from '../mx';
+import { app, chatRooms, clock, createGroup, dayLabel, dmPartner, isOnline, lastVisibleEvent, me, mx, openDirectChat, toUserId, useApp, waitingToSend } from '../mx';
 import { Avatar, Icon, Sheet, Ticks } from './bits';
 import { currentTheme, nextTheme } from '../theme';
 import { openChat } from './App';
@@ -16,7 +16,8 @@ export function senderName(room: Room, userId: string): string {
   return room.getMember(userId)?.name ?? userId.slice(1).split(':')[0];
 }
 
-export function tickState(room: Room, ev: MatrixEvent): 'sending' | 'sent' | 'read' | 'failed' {
+export function tickState(room: Room, ev: MatrixEvent): 'sending' | 'sent' | 'read' | 'failed' | 'waiting' {
+  if (ev.status === EventStatus.NOT_SENT && waitingToSend(ev)) return 'waiting';
   if (ev.status === EventStatus.NOT_SENT || ev.status === EventStatus.CANCELLED) return 'failed';
   if (ev.status) return 'sending';
   const id = ev.getId();

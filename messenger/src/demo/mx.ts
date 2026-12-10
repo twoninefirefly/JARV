@@ -759,3 +759,22 @@ export function isExpired(ev: any): boolean {
   const at = expiresAt(ev);
   return at > 0 && at <= Date.now();
 }
+
+// ---- messages waiting for a connection -------------------------------------
+// The preview never loses a connection, so nothing ever waits here.
+
+export function offline(): boolean {
+  return false;
+}
+
+export function waitingToSend(_ev: any): boolean {
+  return false;
+}
+
+export function waitingCount(): number {
+  return 0;
+}
+
+export async function sendWaiting(_force = false): Promise<void> {}
+
+export function dropWaiting(_ev: any): void {}

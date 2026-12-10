@@ -4,12 +4,13 @@
 import { useSyncExternalStore } from 'react';
 import { EventStatus, EventType, RelationType } from './sdk';
 import { hasPin, unlock, vault } from './vault';
+import { tryDecoy } from './decoy';
 import { packActivity, parseActivity, relativeDay, splitExpiry, type Activity, type CallInfo } from '../shared';
 export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from '../shared';
 
 export const BASE = '';
 
-export type Phase = 'loading' | 'locked' | 'offline' | 'auth' | 'recovery-show' | 'recovery-setup' | 'recovery-enter' | 'ready';
+export type Phase = 'loading' | 'locked' | 'offline' | 'auth' | 'recovery-show' | 'recovery-setup' | 'recovery-enter' | 'decoy' | 'ready';
 export type Settings = { showOnline: boolean; readReceipts: boolean; activity: string };
 
 export const app = {
@@ -469,7 +470,12 @@ export function confirmRecoveryKeySaved(): void {
   enter();
 }
 
-export async function unlockApp(pin: string): Promise<'ok' | 'wrong' | 'wiped'> {
+export async function unlockApp(pin: string): Promise<'ok' | 'wrong' | 'wiped' | 'decoy'> {
+  if (await tryDecoy(pin)) {
+    app.phase = 'decoy';
+    bump();
+    return 'decoy';
+  }
   const result = await unlock(pin);
   if (result === 'ok') enter();
   if (result === 'wiped') await logout();

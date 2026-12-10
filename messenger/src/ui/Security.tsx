@@ -6,6 +6,8 @@ import { SKINS, applySkin, currentSkin, skinIcon } from '../skin';
 import { BACKDROPS, applyBackdrop, backdropThumb, currentBackdrop } from '../backdrop';
 import { PIN_MIN, attemptsLeft, hasPanicCode, hasPin, isCurrentPin, setPanicCode, setPin, unlock, updateVault, vault, type Disguise } from '../vault';
 import { Icon, Row, Sheet, Toggle } from './bits';
+import { DecoyRow, DecoySheet } from './DecoySetup';
+import { hasDecoy, readDecoy } from '../decoy';
 
 export function Brand({ line }: { line?: string }) {
   const skin = currentSkin();
@@ -84,6 +86,7 @@ const LOCK_TIMES: [seconds: number, label: string][] = [
 export function LockSettings() {
   const [sheet, setSheet] = useState<'set' | 'remove' | null>(null);
   const [panic, setPanic] = useState(false);
+  const [tarn, setTarn] = useState(false);
   const [, force] = useState(0);
   const locked = hasPin();
   const v = vault();
@@ -106,6 +109,7 @@ export function LockSettings() {
           </label>
         )}
         {locked && <Row title="Jetzt sperren" onClick={lockNow} />}
+        {locked && <DecoyRow onOpen={() => setTarn(true)} />}
         {locked && (
           <Row
             title="Notfall-Code"
@@ -117,6 +121,7 @@ export function LockSettings() {
       </div>
       {sheet && <PinSheet mode={sheet} onClose={() => { setSheet(null); force((n) => n + 1); }} />}
       {panic && <PanicSheet onClose={() => { setPanic(false); force((n) => n + 1); }} />}
+      {tarn && <DecoySheet onClose={() => { setTarn(false); force((n) => n + 1); }} />}
     </>
   );
 }
@@ -342,6 +347,10 @@ function PanicSheet({ onClose }: { onClose: () => void }) {
     if (await isCurrentPin(code)) {
       setBusy(false);
       return setError('Das ist dein normaler Code. Der Notfall-Code muss ein anderer sein.');
+    }
+    if (hasDecoy() && (await readDecoy(code))) {
+      setBusy(false);
+      return setError('Das ist dein Tarn-Code. Der Notfall-Code muss ein anderer sein.');
     }
     await setPanicCode(code);
     onClose();

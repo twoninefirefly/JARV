@@ -26,6 +26,7 @@ import type { CallInfo } from './shared';
 import { ACTIVITY_MAX, EXPIRY_ROOM, clock, packActivity, parseActivity, relativeDay, splitExpiry, type Activity } from './shared';
 export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from './shared';
 import { decodeKey, hasPin, openVault, randomKey, unlock, updateVault, vault, wipeDevice, type Session } from './vault';
+import { tryDecoy } from './decoy';
 
 /** Same origin in production; the dev server proxies /_matrix to the homeserver. */
 export const BASE: string = import.meta.env.VITE_HOMESERVER || window.location.origin;
@@ -40,6 +41,7 @@ export type Phase =
   | 'recovery-show' // fresh account: show the recovery key once
   | 'recovery-setup' // signed in, but no key backup exists yet
   | 'recovery-enter' // new device: ask for the recovery key
+  | 'decoy' // the harmless space opened by the decoy passcode
   | 'ready';
 
 export type Settings = {
@@ -224,7 +226,14 @@ export async function boot(): Promise<void> {
 }
 
 /** Enter the app-lock passcode. On success the app continues where boot() stopped. */
-export async function unlockApp(pin: string): Promise<'ok' | 'wrong' | 'wiped'> {
+export async function unlockApp(pin: string): Promise<'ok' | 'wrong' | 'wiped' | 'decoy'> {
+  // The decoy passcode is tried first, so a wrong guess at the real one never
+  // counts against the owner when they meant to open the harmless space.
+  if (await tryDecoy(pin)) {
+    app.phase = 'decoy';
+    bump();
+    return 'decoy';
+  }
   const result = await unlock(pin);
   if (result === 'ok') {
     app.phase = 'loading';
@@ -277,7 +286,9 @@ function installGuards(): void {
   let hiddenAt = 0;
   let lastInput = Date.now();
   let timer = 0;
-  const armed = (): boolean => app.phase === 'ready' && hasPin();
+  // The decoy space locks itself just like the real one, or its passcode
+  // would be a way around the app lock.
+  const armed = (): boolean => (app.phase === 'ready' || app.phase === 'decoy') && hasPin();
   const limit = (): number => Math.max(vault().lockAfter, 30) * 1000;
 
   document.addEventListener('visibilitychange', () => {

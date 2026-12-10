@@ -31,6 +31,7 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Eigener QR-Code zum Abfotografieren, öffnet beim Gegenüber direkt einen Chat
 - App-Sperre mit Code, automatisches Sperren, Inhalt im App-Umschalter verborgen
 - Notfall-Code: ein zweiter Code, der das Gerät beim Entsperren sofort leert
+- Tarn-Bereich: ein eigener Code öffnet eine harmlose Version der App mit selbst geschriebenen Chats; getrennt verschlüsselt, nur auf dem Gerät, kein Weg von dort zum echten Konto
 - Getarnte Mitteilungen: frei wählbarer Titel und Text, pro Kontakt eigener Text oder stumm, mit Beispielbild vom Sperrbildschirm
 - Neutrales Erscheinungsbild: Name und Symbol der App wählbar (Notizen, Kalender, Wetter, Fitness, Musik, Sounds, Podcasts, Rechner; eigene Symbole, keine Kopien fremder Marken)
 - Sicherheitsnummer zum Abgleich mit dem Kontakt, Warnung bei geändertem Schlüssel

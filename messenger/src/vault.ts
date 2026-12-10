@@ -146,7 +146,7 @@ export async function setPanicCode(code: string | null): Promise<void> {
   localStorage.setItem(PANIC, JSON.stringify({ v: 1, salt: b64(s), iterations: ITERATIONS, hash } satisfies Panic));
 }
 
-async function isPanicCode(code: string): Promise<boolean> {
+export async function matchesPanicCode(code: string): Promise<boolean> {
   const stored = readPanic();
   if (!stored) return false;
   return (await panicHash(code, unb64(stored.salt), stored.iterations)) === stored.hash;
@@ -161,7 +161,7 @@ async function isPanicCode(code: string): Promise<boolean> {
 export async function unlock(pin: string): Promise<'ok' | 'wrong' | 'wiped'> {
   const stored = read();
   if (!stored || !('ct' in stored)) return 'ok';
-  if (await isPanicCode(pin)) {
+  if (await matchesPanicCode(pin)) {
     await wipeDevice();
     return 'wiped';
   }

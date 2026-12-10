@@ -58,3 +58,5 @@ export async function setPanicCode(code: string | null): Promise<void> {
 }
 
 export const isCurrentPin = async (code: string): Promise<boolean> => code === pin;
+
+export const matchesPanicCode = async (code: string): Promise<boolean> => panic !== null && code === panic;

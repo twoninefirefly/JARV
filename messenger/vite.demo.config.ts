@@ -12,7 +12,7 @@ export default defineConfig({
   base: './',
   resolve: {
     alias: [
-      { find: /^\.\.?\/(mx|media|vault|skin|backdrop)$/, replacement: fileURLToPath(new URL('./src/demo/', import.meta.url)) + '$1.ts' },
+      { find: /^\.\.?\/(mx|media|vault|skin|backdrop|decoy)$/, replacement: fileURLToPath(new URL('./src/demo/', import.meta.url)) + '$1.ts' },
       { find: 'matrix-js-sdk', replacement: demo('sdk') },
     ],
   },

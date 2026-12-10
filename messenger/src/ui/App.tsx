@@ -6,6 +6,7 @@ import { ChatView } from './ChatView';
 import { Settings } from './Settings';
 import { Icon } from './bits';
 import { CallScreen } from './Call';
+import { DecoyApp } from './Decoy';
 import { Locked, Offline, Splash } from './Security';
 import { skinIcon } from '../skin';
 
@@ -79,6 +80,8 @@ export function App() {
       return <RecoverySetup />;
     case 'recovery-enter':
       return <RecoveryEnter />;
+    case 'decoy':
+      return <DecoyApp />;
   }
 
   const room = app.openRoomId ? mx().getRoom(app.openRoomId) : null;

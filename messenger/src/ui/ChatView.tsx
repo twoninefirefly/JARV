@@ -15,10 +15,19 @@ const drafts = new Map<string, string>();
 
 type Menu = { ev: MatrixEvent; x: number; y: number };
 
+/**
+ * How many messages are drawn at once. A chat with thousands of messages would
+ * otherwise build thousands of bubbles on every update and crawl. Scrolling up
+ * hands out the next batch before the server is asked for older ones.
+ */
+const PAGE = 120;
+
 export function ChatView({ room }: { room: Room }) {
   useApp();
   const partner = dmPartner(room);
-  const events = room.getLiveTimeline().getEvents().filter((ev) => isVisibleEvent(ev, partner !== null));
+  const all = room.getLiveTimeline().getEvents().filter((ev) => isVisibleEvent(ev, partner !== null));
+  const [shown, setShown] = useState(PAGE);
+  const events = all.length > shown ? all.slice(all.length - shown) : all;
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -44,8 +53,19 @@ export function ChatView({ room }: { room: Room }) {
   const last = events[events.length - 1];
   const lastKey = last ? last.getId() ?? last.getTxnId() : '';
 
+  // A new chat starts at the newest message again.
+  useEffect(() => setShown(PAGE), [room.roomId]);
+
   const loadOlder = async () => {
-    if (prepending.current || !room.getLiveTimeline().getPaginationToken(Direction.Backward)) return;
+    if (prepending.current) return;
+    // Everything above is already loaded, it is just not drawn yet.
+    if (all.length > shown) {
+      prepending.current = true;
+      setShown((n) => n + PAGE);
+      setTimeout(() => (prepending.current = false), 400);
+      return;
+    }
+    if (!room.getLiveTimeline().getPaginationToken(Direction.Backward)) return;
     prepending.current = true;
     await mx().scrollback(room, 40).catch(() => {});
     bump();

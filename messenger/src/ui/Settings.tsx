@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { IMyDevice } from 'matrix-js-sdk';
 import { activityOf, app, bump, logout, me, mx, refreshCallRelay, saveSettings, useApp } from '../mx';
 import { updateVault, vault } from '../vault';
-import { Avatar, Row, Sheet, Toggle } from './bits';
+import { Avatar, Icon, Row, Sheet, Toggle } from './bits';
 import { blocked, setBlocked } from './Info';
 import { ActivityEditor } from './Activity';
 import { BackdropPicker, LockSettings, NotifySettings, SkinPicker } from './Security';
 import { currentSkin } from '../skin';
 import { currentBackdrop } from '../backdrop';
+import { QrCode } from '../qr';
 
 let installPrompt: any = null;
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -27,6 +28,7 @@ export function Settings() {
   const [activityOpen, setActivityOpen] = useState(false);
   const [skins, setSkins] = useState(false);
   const [backdrop, setBackdrop] = useState(false);
+  const [qr, setQr] = useState(false);
   const activity = activityOf(me());
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
   const ios = /iPhone|iPad/.test(navigator.userAgent);
@@ -75,6 +77,7 @@ export function Settings() {
 
         <div className="group">
           <Row title="Aktivität" detail={activity ? `${activity.emoji} ${activity.text}` : 'Zeig den anderen, was du gerade machst.'} onClick={() => setActivityOpen(true)} />
+          <Row title={<><Icon.qr /> Mein QR-Code</>} detail="Zum Abfotografieren, damit dich jemand ohne Abtippen findet." onClick={() => setQr(true)} />
         </div>
 
         <h4 className="group-title">Privatsphäre</h4>
@@ -149,11 +152,31 @@ export function Settings() {
         </div>
         <p className="version">Version 0.2 · Prototyp</p>
       </div>
+      {qr && <MyQrCode onClose={() => setQr(false)} />}
       {skins && <SkinPicker onClose={() => setSkins(false)} />}
       {backdrop && <BackdropPicker onClose={() => setBackdrop(false)} />}
       {activityOpen && <ActivityEditor onClose={() => setActivityOpen(false)} />}
       {removing && <RemoveDevice device={removing} onClose={() => { setRemoving(null); void loadDevices(); }} />}
     </div>
+  );
+}
+
+/** Your own contact link as a square to hold up. Opening it starts a chat with you. */
+function MyQrCode({ onClose }: { onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const name = me().slice(1).split(':')[0];
+  const base = location.origin + location.pathname.replace(/[^/]*$/, '');
+  const link = `${base}?kontakt=${encodeURIComponent(name)}`;
+  return (
+    <Sheet title="Mein QR-Code" onClose={onClose}>
+      <p className="lead">Lass ihn abfotografieren. Wer ihn öffnet und Kimbo hat, landet direkt in einem Chat mit dir.</p>
+      <div className="qr-wrap"><QrCode text={link} size={240} /></div>
+      <p className="qr-name">{name}</p>
+      <button className="primary" onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true), () => {})}>
+        {copied ? 'Link kopiert' : 'Link kopieren'}
+      </button>
+      <p className="hint">Der Code verrät nur deinen Benutzernamen. Reinkommen kann trotzdem nur, wer schon eingeladen ist.</p>
+    </Sheet>
   );
 }
 

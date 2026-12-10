@@ -297,6 +297,7 @@ function installGuards(): void {
   window.setInterval(() => {
     if (armed() && !document.hidden && Date.now() - lastInput >= Math.max(limit(), 300_000)) lockNow();
     expireActivities();
+    sweepExpired();
   }, 15_000);
 }
 
@@ -690,8 +691,73 @@ export function chatRooms(): Room[] {
 }
 
 /** What appears in a chat. One-to-one chats show messages only, no membership noise. */
+
+// ---- messages that delete themselves ---------------------------------------
+
+/** Room state: how long new messages in this chat survive. */
+export const EXPIRE_EVENT = 'de.kimbo.expire';
+/** Written into each message so the countdown travels with it. */
+export const EXPIRE_FIELD = 'de.kimbo.expire_after_ms';
+
+export const EXPIRE_CHOICES: { ms: number; label: string }[] = [
+  { ms: 0, label: 'Aus' },
+  { ms: 60 * 60 * 1000, label: 'Nach 1 Stunde' },
+  { ms: 24 * 60 * 60 * 1000, label: 'Nach 1 Tag' },
+  { ms: 7 * 24 * 60 * 60 * 1000, label: 'Nach 1 Woche' },
+];
+
+export function expireLabel(ms: number): string {
+  return EXPIRE_CHOICES.find((c) => c.ms === ms)?.label ?? `Nach ${Math.round(ms / 3_600_000)} Stunden`;
+}
+
+export function expireMs(room: Room): number {
+  const ev = room.currentState.getStateEvents(EXPIRE_EVENT, '');
+  return Math.max(0, Number(ev?.getContent()?.ms) || 0);
+}
+
+export async function setExpireMs(room: Room, ms: number): Promise<void> {
+  await mx().sendStateEvent(room.roomId, EXPIRE_EVENT as any, { ms }, '');
+}
+
+/** When this message disappears, or 0 when it stays. */
+export function expiresAt(ev: MatrixEvent): number {
+  const ms = Number(ev.getContent()?.[EXPIRE_FIELD]) || 0;
+  return ms > 0 ? ev.getTs() + ms : 0;
+}
+
+export function isExpired(ev: MatrixEvent): boolean {
+  const at = expiresAt(ev);
+  return at > 0 && at <= Date.now();
+}
+
+/**
+ * Hiding an expired message is what every device does on its own; deleting it
+ * on the server is something only its sender may do, so each side clears up
+ * after itself.
+ */
+function sweepExpired(): void {
+  const client = app.client;
+  if (!client) return;
+  let hidden = false;
+  for (const room of client.getRooms()) {
+    for (const ev of room.getLiveTimeline().getEvents()) {
+      if (!isExpired(ev) || ev.isRedacted()) continue;
+      hidden = true;
+      const id = ev.getId();
+      if (id?.startsWith('$') && ev.getSender() === client.getUserId() && !expiredRedacted.has(id)) {
+        expiredRedacted.add(id);
+        void client.redactEvent(room.roomId, id).catch(() => expiredRedacted.delete(id));
+      }
+    }
+  }
+  if (hidden) bump();
+}
+
+const expiredRedacted = new Set<string>();
+
 export function isVisibleEvent(ev: MatrixEvent, direct: boolean): boolean {
   const type = ev.getType();
+  if (isExpired(ev)) return false;
   if (ev.isRelation('m.replace')) return false;
   if (type === EventType.RoomMessage || type === EventType.RoomMessageEncrypted) return true;
   if (direct) return false;

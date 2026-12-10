@@ -13,7 +13,7 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Einzel- und Gruppenchats, immer verschlüsselt; „Neue Gruppe“ direkt oben in der Chatliste
 - Sicherheits-Anzeige oben in der Mitte, Antippen zeigt, was geschützt ist
 - Fotos, Videos, Dateien und Sprachnachrichten, ebenfalls verschlüsselt
-- Antworten, Reaktionen, Bearbeiten, „Für alle löschen“
+- Antworten, Reaktionen, Bearbeiten, Weiterleiten, „Für alle löschen“
 - Haken für gesendet und gelesen, „schreibt …“, online / zuletzt online
 - Online-Status und Lesebestätigungen abschaltbar
 - Aktivität („Am Essen“, „Schlafe“ …) mit Vorschlägen oder eigenem Text, sichtbar in der Lobby über der Chatliste, auf Wunsch mit Ablaufzeit
@@ -26,7 +26,10 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Schwarzes Erscheinungsbild mit graviertem Hintergrundmuster, kurzes Logo beim Öffnen, installierbar als App
 - Vier Farbstimmungen (Dark Mode, Midnight, Gold, Platin), umschaltbar oben in der Leiste
 - Vier Hintergründe zur Wahl (Wellen, Bänder, Raster, Ohne), erzeugt mit Seedream 5.5 und als Bilder in `public/backdrops/` abgelegt
+- Selbstlöschende Nachrichten pro Chat (1 Stunde, 1 Tag, 1 Woche), mit Countdown an der Nachricht
+- Eigener QR-Code zum Abfotografieren, öffnet beim Gegenüber direkt einen Chat
 - App-Sperre mit Code, automatisches Sperren, Inhalt im App-Umschalter verborgen
+- Notfall-Code: ein zweiter Code, der das Gerät beim Entsperren sofort leert
 - Getarnte Mitteilungen: frei wählbarer Titel und Text, pro Kontakt eigener Text oder stumm, mit Beispielbild vom Sperrbildschirm
 - Neutrales Erscheinungsbild: Name und Symbol der App wählbar (Notizen, Kalender, Wetter, Fitness, Musik, Sounds, Podcasts, Rechner; eigene Symbole, keine Kopien fremder Marken)
 - Sicherheitsnummer zum Abgleich mit dem Kontakt, Warnung bei geändertem Schlüssel

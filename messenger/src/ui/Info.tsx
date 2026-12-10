@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Room } from 'matrix-js-sdk';
-import { activityOf, app, bump, dmPartner, me, mx, presenceLine, safetyNumber, toUserId, useApp } from '../mx';
+import { EXPIRE_CHOICES, activityOf, app, bump, dmPartner, expireLabel, expireMs, me, mx, presenceLine, safetyNumber, setExpireMs, toUserId, useApp } from '../mx';
 import { Avatar, Icon, Row, Sheet } from './bits';
 import { PersonRow, roomAvatar, usePeople } from './ChatList';
 import { ActivityLine } from './Activity';
@@ -93,6 +93,8 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
         )}
       </div>
 
+      <Disappearing room={room} />
+
       <ChatNotify roomId={room.roomId} />
 
       {!partner && (
@@ -153,5 +155,54 @@ function AddMember({ room, onClose }: { room: Room; onClose: () => void }) {
         {people.length === 0 && !exact && <p className="hint">Niemand gefunden.</p>}
       </div>
     </Sheet>
+  );
+}
+
+/**
+ * Messages in this chat delete themselves after a while. The countdown rides
+ * along inside each message, so both sides stop showing it at the same moment
+ * and each side removes its own from the server.
+ */
+function Disappearing({ room }: { room: Room }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState('');
+  const ms = expireMs(room);
+  const mayChange = room.currentState.maySendStateEvent('de.kimbo.expire', me());
+
+  const choose = async (next: number) => {
+    setError('');
+    try {
+      await setExpireMs(room, next);
+      setOpen(false);
+      bump();
+    } catch {
+      setError('Dafür fehlen dir in dieser Gruppe die Rechte.');
+    }
+  };
+
+  return (
+    <>
+      <h4 className="group-title">Selbstlöschende Nachrichten</h4>
+      <div className="group">
+        <Row
+          title="Nachrichten verschwinden lassen"
+          detail={ms > 0 ? `${expireLabel(ms)} verschwindet jede neue Nachricht bei beiden.` : 'Aus. Nachrichten bleiben, bis jemand sie löscht.'}
+          right={mayChange ? undefined : <span className="row-detail">gesperrt</span>}
+          onClick={mayChange ? () => setOpen(true) : undefined}
+        />
+      </div>
+      {open && (
+        <Sheet title="Selbstlöschende Nachrichten" onClose={() => setOpen(false)}>
+          <p className="lead">Gilt für alle neuen Nachrichten in diesem Chat, auch für die der anderen Seite. Schon gesendete bleiben, wie sie sind.</p>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="group">
+            {EXPIRE_CHOICES.map((c) => (
+              <Row key={c.ms} title={c.label} right={c.ms === ms ? <Icon.check /> : undefined} onClick={() => void choose(c.ms)} />
+            ))}
+          </div>
+          <p className="hint">Wer die Nachricht vorher abfotografiert, behält sie trotzdem. Das kann keine App verhindern.</p>
+        </Sheet>
+      )}
+    </>
   );
 }

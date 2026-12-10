@@ -759,3 +759,13 @@ html[data-theme='midnight'] body::before, html[data-theme='midnight'] .pane-chat
 .wordmark { text-transform: uppercase; letter-spacing: 0.1em; margin-right: -0.1em; font-weight: 800; }
 .splash .wordmark { font-size: 23px; }
 .brand h1.wordmark { font-size: 26px; font-weight: 800; letter-spacing: 0.1em; margin-top: 14px; }
+
+/* Messages that delete themselves, and the little countdown in their corner. */
+.meta .burns { display: inline-flex; align-items: center; gap: 2px; opacity: 0.75; }
+.meta .burns svg { width: 12px; height: 12px; }
+.msg.mine .meta .burns { color: rgba(255, 255, 255, 0.78); }
+
+/* The contact square. White quiet zone included, so cameras read it anywhere. */
+.qr-wrap { display: grid; place-items: center; padding: 18px; }
+.qr { border-radius: 14px; box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.18), 0 18px 50px rgba(0, 0, 0, 0.5); }
+.qr-name { text-align: center; font-size: 17px; font-weight: 600; margin: 0 0 14px; letter-spacing: 0.02em; }

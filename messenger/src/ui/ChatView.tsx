@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Direction, EventStatus, EventType, RelationType, type MatrixEvent, type Room } from 'matrix-js-sdk';
-import { acceptIdentity, activityOf, bump, changedIdentities, clock, dayLabel, dmPartner, isVisibleEvent, markRead, me, mx, presenceLine, startCall, useApp } from '../mx';
+import { EXPIRE_FIELD, acceptIdentity, activityOf, bump, changedIdentities, clock, dayLabel, dmPartner, expireMs, expiresAt, isVisibleEvent, markRead, me, mx, presenceLine, startCall, useApp } from '../mx';
 import { decryptedUrl, uploadEncrypted, useUrl, type EncryptedFile } from '../media';
 import { Avatar, Icon, Ticks, colorFor } from './bits';
 import { roomAvatar, senderName, summarize, systemLine, tickState } from './ChatList';
-import { closeChat } from './App';
+import { closeChat, openChat } from './App';
 import { ChatInfo } from './Info';
 import { ActivityLine } from './Activity';
 import { EmojiPicker } from './Emoji';
@@ -245,6 +245,7 @@ function Message({ room, ev, mine, first, last, group, onMenu, onView }: {
           <Body ev={ev} onView={onView} />
           <span className="meta">
             {!deleted && ev.replacingEventId() && <span>bearbeitet</span>}
+            {!deleted && expiresAt(ev) > 0 && <span className="burns" title="Diese Nachricht löscht sich selbst"><Icon.timer />{leftOver(expiresAt(ev))}</span>}
             <span>{clock(ev.getTs())}</span>
             {mine && !deleted && <Ticks state={tickState(room, ev)} />}
           </span>
@@ -265,6 +266,16 @@ function Message({ room, ev, mine, first, last, group, onMenu, onView }: {
       </div>
     </div>
   );
+}
+
+/** How long a self-deleting message still has, in short form. */
+function leftOver(at: number): string {
+  const left = at - Date.now();
+  if (left <= 0) return '0m';
+  const min = Math.ceil(left / 60_000);
+  if (min < 60) return `${min}m`;
+  const h = Math.ceil(min / 60);
+  return h < 48 ? `${h}h` : `${Math.ceil(h / 24)}d`;
 }
 
 async function toggleReaction(room: Room, ev: MatrixEvent, key: string): Promise<void> {
@@ -394,6 +405,7 @@ function FileBody({ file, name, size }: { file: EncryptedFile; name: string; siz
 function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; menu: Menu; onClose: () => void; onReply: () => void; onEdit: () => void }) {
   const { ev } = menu;
   const [more, setMore] = useState(false);
+  const [forwarding, setForwarding] = useState(false);
   const mine = ev.getSender() === me();
   const c = ev.getContent();
   const sent = Boolean(ev.getId()?.startsWith('$')) && !ev.status;
@@ -412,6 +424,7 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; men
       </Sheet>
     );
   }
+  if (forwarding) return <ForwardSheet from={room} ev={ev} onClose={onClose} />;
   const left = Math.min(Math.max(12, menu.x - 130), window.innerWidth - 302);
   const top = Math.min(Math.max(12, menu.y - 60), window.innerHeight - 330);
   return (
@@ -425,6 +438,7 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; men
         )}
         <div className="menu glass" role="menu">
           {sent && !ev.isRedacted() && <button role="menuitem" onClick={run(onReply)}>Antworten</button>}
+          {sent && !ev.isRedacted() && <button role="menuitem" onClick={() => setForwarding(true)}>Weiterleiten</button>}
           {isText && <button role="menuitem" onClick={run(() => navigator.clipboard?.writeText(String(c.body ?? '')))}>Kopieren</button>}
           {isText && mine && sent && <button role="menuitem" onClick={run(onEdit)}>Bearbeiten</button>}
           {failed && <button role="menuitem" onClick={run(() => mx().resendEvent(ev, room))}>Erneut senden</button>}
@@ -433,6 +447,54 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; men
         </div>
       </div>
     </div>
+  );
+}
+
+/** Send a copy of one message to another chat. Nothing of the original travels with it. */
+function ForwardSheet({ from, ev, onClose }: { from: Room; ev: MatrixEvent; onClose: () => void }) {
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const rooms = mx().getRooms()
+    .filter((r) => r.getMyMembership() === 'join' && r.roomId !== from.roomId)
+    .sort((a, b) => (b.getLastActiveTimestamp() ?? 0) - (a.getLastActiveTimestamp() ?? 0));
+
+  const forward = async (to: Room) => {
+    setBusy(to.roomId);
+    setError('');
+    const c = { ...ev.getContent() } as Record<string, unknown>;
+    delete c['m.relates_to'];
+    delete c['m.new_content'];
+    delete c[EXPIRE_FIELD];
+    const ttl = expireMs(to);
+    if (ttl > 0) c[EXPIRE_FIELD] = ttl;
+    try {
+      await mx().sendMessage(to.roomId, c as any);
+      onClose();
+      openChat(to.roomId);
+    } catch {
+      setError('Das hat nicht geklappt.');
+      setBusy('');
+    }
+  };
+
+  return (
+    <Sheet title="Weiterleiten" onClose={onClose}>
+      <p className="lead">Eine Kopie geht in den gewählten Chat. Dort steht nicht, woher sie kommt.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="group">
+        {rooms.length === 0 && <p className="hint">Du hast noch keinen anderen Chat.</p>}
+        {rooms.map((r) => {
+          const a = roomAvatar(r);
+          return (
+            <button key={r.roomId} className="row" disabled={Boolean(busy)} onClick={() => void forward(r)}>
+              <Avatar id={a.id} name={r.name} mxc={a.mxc} size={38} />
+              <span className="row-text"><span className="row-title">{r.name}</span></span>
+              {busy === r.roomId && <span className="spinner" />}
+            </button>
+          );
+        })}
+      </div>
+    </Sheet>
   );
 }
 
@@ -502,6 +564,8 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
     } else if (reply) {
       content['m.relates_to'] = { 'm.in_reply_to': { event_id: reply.getId() } };
     }
+    const ttl = expireMs(room);
+    if (ttl > 0 && !editing) content[EXPIRE_FIELD] = ttl;
     setText('');
     onDone();
     lastTyping.current = 0;
@@ -515,6 +579,8 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
     try {
       const content = await uploadEncrypted(blob, name, extra);
       if (patchInfo) Object.assign(content.info as object, patchInfo);
+      const ttl = expireMs(room);
+      if (ttl > 0) (content as Record<string, unknown>)[EXPIRE_FIELD] = ttl;
       onDone();
       await mx().sendMessage(room.roomId, content as any);
     } catch (e) {

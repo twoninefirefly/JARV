@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { bump, lockNow, logout, previewNotification, unlockApp } from '../mx';
 import { SKINS, applySkin, currentSkin, skinIcon } from '../skin';
 import { BACKDROPS, applyBackdrop, backdropThumb, currentBackdrop } from '../backdrop';
-import { PIN_MIN, attemptsLeft, hasPin, setPin, unlock, updateVault, vault, type Disguise } from '../vault';
+import { PIN_MIN, attemptsLeft, hasPanicCode, hasPin, isCurrentPin, setPanicCode, setPin, unlock, updateVault, vault, type Disguise } from '../vault';
 import { Icon, Row, Sheet, Toggle } from './bits';
 
 export function Brand({ line }: { line?: string }) {
@@ -83,6 +83,7 @@ const LOCK_TIMES: [seconds: number, label: string][] = [
 
 export function LockSettings() {
   const [sheet, setSheet] = useState<'set' | 'remove' | null>(null);
+  const [panic, setPanic] = useState(false);
   const [, force] = useState(0);
   const locked = hasPin();
   const v = vault();
@@ -105,9 +106,17 @@ export function LockSettings() {
           </label>
         )}
         {locked && <Row title="Jetzt sperren" onClick={lockNow} />}
+        {locked && (
+          <Row
+            title="Notfall-Code"
+            detail={hasPanicCode() ? 'Eingerichtet. Dieser Code löscht beim Entsperren alles von diesem Gerät.' : 'Ein zweiter Code, der die App nicht öffnet, sondern dieses Gerät sofort leert.'}
+            onClick={() => setPanic(true)}
+          />
+        )}
         <Row title="Inhalt beim App-Wechsel verbergen" detail="Im App-Umschalter erscheint nur eine leere Fläche." right={<Toggle label="Inhalt beim App-Wechsel verbergen" on={v.cover} onChange={(on) => change({ cover: on })} />} />
       </div>
       {sheet && <PinSheet mode={sheet} onClose={() => { setSheet(null); force((n) => n + 1); }} />}
+      {panic && <PanicSheet onClose={() => { setPanic(false); force((n) => n + 1); }} />}
     </>
   );
 }
@@ -309,5 +318,51 @@ export function ChatNotify({ roomId }: { roomId: string }) {
       </div>
       <p className="hint">{n.enabled ? 'Was auf dem Bildschirm steht, wenn in diesem Chat geschrieben wird. Bleibt nur auf diesem Gerät.' : <>Mitteilungen sind ausgeschaltet. Einschalten unter Einstellungen. <Icon.lock /></>}</p>
     </>
+  );
+}
+
+/**
+ * A second code for the lock screen. It never opens the app: it wipes this
+ * device and lands on the normal sign-in screen, so from the outside it looks
+ * like an ordinary logout.
+ */
+function PanicSheet({ onClose }: { onClose: () => void }) {
+  const exists = hasPanicCode();
+  const [code, setCode] = useState('');
+  const [again, setAgain] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (code.length < PIN_MIN) return setError(`Der Code braucht mindestens ${PIN_MIN} Zeichen.`);
+    if (code !== again) return setError('Die beiden Eingaben stimmen nicht überein.');
+    setBusy(true);
+    if (await isCurrentPin(code)) {
+      setBusy(false);
+      return setError('Das ist dein normaler Code. Der Notfall-Code muss ein anderer sein.');
+    }
+    await setPanicCode(code);
+    onClose();
+  };
+
+  return (
+    <Sheet title="Notfall-Code" onClose={onClose}>
+      <form onSubmit={save}>
+        <p className="lead">
+          Gibst du diesen Code auf dem Sperrbildschirm ein, wird dieses Gerät sofort geleert: Anmeldung, Nachrichten, Schlüssel. Es sieht danach aus,
+          als wärst du nur abgemeldet. Dein Konto und die Nachrichten bei den anderen bleiben unberührt.
+        </p>
+        <div className="field-group">
+          <input type="password" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Notfall-Code" autoComplete="off" autoFocus required />
+          <input type="password" value={again} onChange={(e) => setAgain(e.target.value)} placeholder="Noch einmal" autoComplete="off" required />
+        </div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="primary" disabled={busy}>{exists ? 'Notfall-Code ersetzen' : 'Notfall-Code einrichten'}</button>
+        {exists && <button type="button" className="link danger" onClick={() => void setPanicCode(null).then(onClose)}>Notfall-Code entfernen</button>}
+        <p className="hint">Merk ihn dir gut und verwechsle ihn nicht mit dem normalen Code. Einmal eingegeben, ist alles weg.</p>
+      </form>
+    </Sheet>
   );
 }

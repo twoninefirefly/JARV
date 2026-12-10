@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { app, bump, mx, useApp } from '../mx';
+import { app, bump, mx, openDirectChat, toUserId, useApp } from '../mx';
 import { Auth, RecoveryEnter, RecoverySetup, RecoveryShow } from './Auth';
 import { ChatList } from './ChatList';
 import { ChatView } from './ChatView';
@@ -42,6 +42,21 @@ export function App() {
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
+
+  // A scanned contact link opens that chat once, then disappears from the address.
+  useEffect(() => {
+    if (app.phase !== 'ready') return;
+    const who = new URLSearchParams(location.search).get('kontakt');
+    if (!who) return;
+    try {
+      const url = new URL(location.href);
+      url.searchParams.delete('kontakt');
+      history.replaceState(history.state, '', url.toString());
+    } catch {
+      /* no history: the address simply stays */
+    }
+    void openDirectChat(toUserId(who)).then(openChat, () => {});
+  }, [app.phase]);
 
   // The name plate stays for a second, like a door that opens unhurriedly.
   const [intro, setIntro] = useState(true);

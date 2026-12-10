@@ -27,6 +27,7 @@ export type Vault = {
 
 const KEY = 'kimbo.vault';
 const FAILS = 'kimbo.vault.fails';
+const PANIC = 'kimbo.vault.panic';
 const LEGACY_SESSION = 'kimbo.session';
 const ITERATIONS = 600_000;
 export const MAX_ATTEMPTS = 10;
@@ -107,14 +108,63 @@ export function attemptsLeft(): number {
   return MAX_ATTEMPTS - Number(localStorage.getItem(FAILS) ?? 0);
 }
 
+
 /**
- * Try a passcode. After MAX_ATTEMPTS wrong tries in a row the device is wiped:
+ * The emergency code. Typed at the lock screen it wipes this device instead of
+ * opening it, so there is a way out that looks like an ordinary unlock. It has
+ * to be checkable while the vault is still sealed, so only a slow hash of it is
+ * kept, never the code itself.
+ */
+type Panic = { v: 1; salt: string; iterations: number; hash: string };
+
+async function panicHash(code: string, withSalt: Uint8Array<ArrayBuffer>, iterations: number): Promise<string> {
+  const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(code.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: withSalt, iterations }, material, 256);
+  return b64(new Uint8Array(bits));
+}
+
+function readPanic(): Panic | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PANIC) ?? 'null');
+    return raw && raw.v === 1 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function hasPanicCode(): boolean {
+  return readPanic() !== null;
+}
+
+export async function setPanicCode(code: string | null): Promise<void> {
+  if (code === null) {
+    localStorage.removeItem(PANIC);
+    return;
+  }
+  const s = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await panicHash(code, s, ITERATIONS);
+  localStorage.setItem(PANIC, JSON.stringify({ v: 1, salt: b64(s), iterations: ITERATIONS, hash } satisfies Panic));
+}
+
+async function isPanicCode(code: string): Promise<boolean> {
+  const stored = readPanic();
+  if (!stored) return false;
+  return (await panicHash(code, unb64(stored.salt), stored.iterations)) === stored.hash;
+}
+
+/**
+ * Try a passcode. The emergency code wipes at once; after MAX_ATTEMPTS wrong
+ * tries in a row the device is wiped too:
  * the account itself is untouched and can be opened again with password and
  * recovery key.
  */
 export async function unlock(pin: string): Promise<'ok' | 'wrong' | 'wiped'> {
   const stored = read();
   if (!stored || !('ct' in stored)) return 'ok';
+  if (await isPanicCode(pin)) {
+    await wipeDevice();
+    return 'wiped';
+  }
   const s = unb64(stored.salt);
   const k = await derive(pin, s, stored.iterations);
   try {
@@ -133,6 +183,20 @@ export async function unlock(pin: string): Promise<'ok' | 'wrong' | 'wiped'> {
   key = k;
   salt = s;
   return 'ok';
+}
+
+
+/** Is this the passcode this device is locked with? Wrong guesses are not counted. */
+export async function isCurrentPin(pin: string): Promise<boolean> {
+  const stored = read();
+  if (!stored || !('ct' in stored)) return false;
+  try {
+    const k = await derive(pin, unb64(stored.salt), stored.iterations);
+    await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(stored.iv) }, k, unb64(stored.ct));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function vault(): Vault {

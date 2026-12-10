@@ -122,6 +122,7 @@ class DemoRoom {
   /** How far each other member has read, as a position in `events`. */
   readUpTo = new Map<string, number>();
   identityChanged = false;
+  expire = 0;
 
   constructor(public roomId: string, public title: string, public partner: string | null, memberIds: string[], admin = ME) {
     this.members = [ME, ...memberIds].map((id) => new Member(id, partner || id === admin ? 100 : 0));
@@ -388,6 +389,7 @@ const client = {
   uploadContent: async (file: Blob) => ({ content_uri: URL.createObjectURL(file) }),
   async sendStateEvent(roomId: string, type: string, content: Record<string, any>) {
     if (type === 'm.room.avatar') roomOf(roomId).avatar = content.url;
+    if (type === EXPIRE_EVENT) roomOf(roomId).expire = Number(content.ms) || 0;
     bump();
   },
   async setRoomName(roomId: string, name: string) {
@@ -551,6 +553,7 @@ export async function createGroup(name: string, members: string[]): Promise<stri
 
 export function isVisibleEvent(ev: any, direct: boolean): boolean {
   const type = ev.getType();
+  if (isExpired(ev)) return false;
   if (type === EventType.RoomMessage) return true;
   if (direct) return false;
   return type === EventType.RoomMember || type === EventType.RoomName || type === EventType.RoomCreate;
@@ -715,4 +718,38 @@ function installPreviewExtras(): void {
 @media (prefers-reduced-motion: reduce) { #preview-banner { transition: opacity .2s; transform: translate(-50%, 0); } }
 `;
   document.head.append(style);
+}
+
+// ---- messages that delete themselves ---------------------------------------
+
+export const EXPIRE_EVENT = 'de.kimbo.expire';
+export const EXPIRE_FIELD = 'de.kimbo.expire_after_ms';
+
+export const EXPIRE_CHOICES: { ms: number; label: string }[] = [
+  { ms: 0, label: 'Aus' },
+  { ms: 60 * 60 * 1000, label: 'Nach 1 Stunde' },
+  { ms: 24 * 60 * 60 * 1000, label: 'Nach 1 Tag' },
+  { ms: 7 * 24 * 60 * 60 * 1000, label: 'Nach 1 Woche' },
+];
+
+export function expireLabel(ms: number): string {
+  return EXPIRE_CHOICES.find((c) => c.ms === ms)?.label ?? `Nach ${Math.round(ms / 3_600_000)} Stunden`;
+}
+
+export function expireMs(room: any): number {
+  return Math.max(0, Number(room?.expire) || 0);
+}
+
+export async function setExpireMs(room: any, ms: number): Promise<void> {
+  await client.sendStateEvent(room.roomId, EXPIRE_EVENT, { ms });
+}
+
+export function expiresAt(ev: any): number {
+  const ms = Number(ev?.getContent?.()?.[EXPIRE_FIELD]) || 0;
+  return ms > 0 ? ev.getTs() + ms : 0;
+}
+
+export function isExpired(ev: any): boolean {
+  const at = expiresAt(ev);
+  return at > 0 && at <= Date.now();
 }

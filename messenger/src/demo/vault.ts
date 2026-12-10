@@ -16,6 +16,7 @@ let data: Vault = { notify: { enabled: false, title: 'Erinnerung', body: 'Du has
 // The preview opens behind a code, like the real app with its lock switched on.
 let pin: string | null = '4444';
 let fails = 0;
+let panic: string | null = null;
 
 export const hasPin = (): boolean => pin !== null;
 export const attemptsLeft = (): number => MAX_ATTEMPTS - fails;
@@ -23,6 +24,12 @@ export const vault = (): Vault => data;
 
 export async function unlock(code: string): Promise<'ok' | 'wrong' | 'wiped'> {
   await new Promise((r) => setTimeout(r, 350));
+  if (panic !== null && code === panic) {
+    pin = null;
+    panic = null;
+    fails = 0;
+    return 'wiped';
+  }
   if (code === pin) {
     fails = 0;
     return 'ok';
@@ -43,3 +50,11 @@ export async function setPin(code: string | null): Promise<void> {
   pin = code;
   fails = 0;
 }
+
+export const hasPanicCode = (): boolean => panic !== null;
+
+export async function setPanicCode(code: string | null): Promise<void> {
+  panic = code;
+}
+
+export const isCurrentPin = async (code: string): Promise<boolean> => code === pin;

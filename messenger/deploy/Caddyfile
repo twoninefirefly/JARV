@@ -18,6 +18,15 @@
 		-Server
 	}
 
+	# The public half of the push key, and where the chat server reaches the push
+	# gateway. The gateway itself is never exposed to the internet: only the chat
+	# server, in the container next door, talks to it.
+	handle /push.json {
+		root * /push
+		header Cache-Control "no-cache"
+		file_server
+	}
+
 	# Chat traffic. Everything in here is already encrypted by the app.
 	handle /_matrix/* {
 		reverse_proxy synapse:8008

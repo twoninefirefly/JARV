@@ -1,0 +1,36 @@
+# The push gateway. It is handed a chat's address and a message's id, nothing
+# else, and passes that to the notification service of the browser maker,
+# encrypted with keys only the receiving browser holds.
+log:
+  setup:
+    version: 1
+    formatters:
+      plain:
+        format: "%(asctime)s %(levelname)-5s %(name)s %(message)s"
+    handlers:
+      stderr:
+        class: logging.StreamHandler
+        formatter: plain
+        stream: "ext://sys.stderr"
+    loggers:
+      sygnal:
+        level: WARNING
+        handlers: [stderr]
+    root:
+      level: WARNING
+      handlers: [stderr]
+  access:
+    x_forwarded_for: false
+
+http:
+  bind_addresses: ['0.0.0.0']
+  port: 5000
+
+apps:
+  de.kimbo.web:
+    type: webpush
+    vapid_private_key: /push/vapid_private_key.pem
+    # Required by the push services as a contact for problems. Not a user address.
+    vapid_contact_email: "@EMAIL@"
+    # Nothing is sent for a notification that has no message behind it.
+    ttl: 900

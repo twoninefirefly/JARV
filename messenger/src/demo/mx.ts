@@ -817,3 +817,27 @@ export async function findMessages(query: string, limit = 60): Promise<Hit[]> {
 }
 
 export async function setSearch(_on: boolean): Promise<void> {}
+
+// ---- notifications while the app is closed ---------------------------------
+// The preview runs in a frame without a background helper, so this is off.
+
+export function pushSupported(): boolean {
+  return false;
+}
+
+export async function pushActive(): Promise<boolean> {
+  return false;
+}
+
+export async function refreshCovers(): Promise<void> {}
+
+export async function turnOnPush(): Promise<'unsupported'> {
+  return 'unsupported';
+}
+
+export async function turnOffPush(): Promise<void> {}
+
+export function openRoom(roomId: string): void {
+  app.openRoomId = roomId;
+  bump();
+}

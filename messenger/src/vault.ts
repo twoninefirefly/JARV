@@ -18,6 +18,8 @@ export type Disguise = { title?: string; body?: string; muted?: boolean };
 export type Vault = {
   session?: Session;
   notify: { enabled: boolean; title: string; body: string; perChat: Record<string, Disguise> };
+  /** Notifications even while the app is closed. Off until it is turned on. */
+  pushOn: boolean;
   /** Seconds in the background before the app locks itself. 0 = as soon as it is left. */
   lockAfter: number;
   /** Cover the screen while the app is in the background (app switcher, screenshots of it). */
@@ -36,6 +38,7 @@ export const PIN_MIN = 6;
 
 const fresh = (): Vault => ({
   notify: { enabled: false, title: 'Erinnerung', body: 'Du hast eine neue Erinnerung.', perChat: {} },
+  pushOn: false,
   lockAfter: 60,
   cover: true,
 });

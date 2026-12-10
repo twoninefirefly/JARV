@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
-import { boot } from './mx';
+import { boot, openRoom } from './mx';
 import { applySkin } from './skin';
 import { applyTheme } from './theme';
 import { applyBackdrop } from './backdrop';
@@ -32,6 +32,11 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
           .createScriptURL(SW)
       : SW;
     void navigator.serviceWorker.register(url);
+    // Tapped a notification while the app was closed: open that chat.
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      const msg = e.data as { kimbo?: string; roomId?: string } | null;
+      if (msg?.kimbo === 'open' && msg.roomId) openRoom(msg.roomId);
+    });
   } catch (e) {
     // Without the helper the app still works, it just needs a connection to open.
     console.warn('offline helper not registered', e);

@@ -1,7 +1,7 @@
 // Screens and sheets for everything that keeps the app private on the device:
 // the app lock, the neutral look, and notifications that give nothing away.
-import { useState, type FormEvent } from 'react';
-import { bump, lockNow, logout, previewNotification, unlockApp } from '../mx';
+import { useEffect, useState, type FormEvent } from 'react';
+import { bump, lockNow, logout, previewNotification, pushActive, pushSupported, refreshCovers, turnOffPush, turnOnPush, unlockApp } from '../mx';
 import { SKINS, applySkin, currentSkin, skinIcon } from '../skin';
 import { BACKDROPS, applyBackdrop, backdropThumb, currentBackdrop } from '../backdrop';
 import { PIN_MIN, attemptsLeft, hasPanicCode, hasPin, isCurrentPin, setPanicCode, setPin, unlock, updateVault, vault, type Disguise } from '../vault';
@@ -182,6 +182,8 @@ export function SkinPicker({ onClose }: { onClose: () => void }) {
             onClick={() => {
               applySkin(s.id);
               setActive(s.id);
+              // A notification must carry the new disguise's icon, not the old one.
+              void refreshCovers();
               bump();
             }}
           >
@@ -240,12 +242,21 @@ export function NotifySettings() {
   const [, force] = useState(0);
   const n = vault().notify;
   const supported = 'Notification' in window;
-  const change = (patch: Partial<typeof n>) => void updateVault({ notify: { ...vault().notify, ...patch } }).then(() => force((x) => x + 1));
+  const change = (patch: Partial<typeof n>) =>
+    void updateVault({ notify: { ...vault().notify, ...patch } })
+      .then(refreshCovers)
+      .then(() => force((x) => x + 1));
   return (
     <div className="group">
       <Row
         title="Mitteilungen"
-        detail={supported ? 'Nur solange die App geöffnet oder im Hintergrund ist. Angezeigt wird nie, wer schreibt oder was, sondern dein Tarntext.' : 'Dieser Browser unterstützt keine Mitteilungen.'}
+        detail={
+          !supported
+            ? 'Dieser Browser unterstützt keine Mitteilungen.'
+            : vault().pushOn
+              ? 'Angezeigt wird nie, wer schreibt oder was, sondern dein Tarntext.'
+              : 'Nur solange die App geöffnet oder im Hintergrund ist. Angezeigt wird nie, wer schreibt oder was, sondern dein Tarntext.'
+        }
         right={
           <Toggle
             label="Mitteilungen"
@@ -257,6 +268,7 @@ export function NotifySettings() {
           />
         }
       />
+      {n.enabled && <PushRow />}
       {n.enabled && (
         <>
           <NotifyExample title={n.title || 'Erinnerung'} body={n.body} />
@@ -311,7 +323,9 @@ export function ChatNotify({ roomId }: { roomId: string }) {
     const perChat = { ...vault().notify.perChat };
     if (!d.title && !d.body && !d.muted) delete perChat[roomId];
     else perChat[roomId] = d;
-    void updateVault({ notify: { ...vault().notify, perChat } }).then(() => force((x) => x + 1));
+    void updateVault({ notify: { ...vault().notify, perChat } })
+      .then(refreshCovers)
+      .then(() => force((x) => x + 1));
   };
   return (
     <>
@@ -373,5 +387,65 @@ function PanicSheet({ onClose }: { onClose: () => void }) {
         <p className="hint">Merk ihn dir gut und verwechsle ihn nicht mit dem normalen Code. Einmal eingegeben, ist alles weg.</p>
       </form>
     </Sheet>
+  );
+}
+
+
+/**
+ * Notifications while the app is closed. Honest about the two things it costs:
+ * the push service of the browser maker learns that this device was woken, and
+ * the cover texts have to lie on the device unencrypted so the background
+ * helper can read them without the passcode.
+ */
+function PushRow() {
+  const [on, setOn] = useState(vault().pushOn);
+  const [note, setNote] = useState('');
+  useEffect(() => {
+    let alive = true;
+    void pushActive().then((live) => {
+      if (alive && !live && vault().pushOn) setOn(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!pushSupported()) {
+    return <Row title="Auch wenn die App zu ist" detail="Dieser Browser kann das nicht. Auf dem iPhone geht es nur, wenn die App auf dem Home-Bildschirm liegt." />;
+  }
+  return (
+    <>
+      <Row
+        title="Auch wenn die App zu ist"
+        detail="Sonst kommen Mitteilungen nur, solange die App offen ist. Dafür erfährt der Mitteilungsdienst deines Browser-Herstellers, dass dein Gerät geweckt wurde – nicht von wem und nicht worum es geht. Dein Tarntext liegt dafür unverschlüsselt auf dem Gerät."
+        right={
+          <Toggle
+            label="Auch wenn die App zu ist"
+            on={on}
+            onChange={async (want) => {
+              setNote('');
+              if (!want) {
+                setOn(false);
+                await turnOffPush();
+                return;
+              }
+              const result = await turnOnPush();
+              setOn(result === 'ok');
+              setNote(
+                result === 'ok'
+                  ? ''
+                  : result === 'denied'
+                    ? 'Der Browser erlaubt keine Mitteilungen. Das lässt sich in seinen Einstellungen für diese Seite ändern.'
+                    : result === 'no-server'
+                      ? 'Dieser Server ist dafür noch nicht eingerichtet.'
+                      : result === 'unsupported'
+                        ? 'Dieser Browser kann das nicht.'
+                        : 'Hat nicht geklappt. Versuch es später nochmal.',
+              );
+            }}
+          />
+        }
+      />
+      {note && <p className="hint">{note}</p>}
+    </>
   );
 }

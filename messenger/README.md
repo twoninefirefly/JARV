@@ -33,11 +33,14 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Notfall-Code: ein zweiter Code, der das Gerät beim Entsperren sofort leert
 - Tarn-Bereich: ein eigener Code öffnet eine harmlose Version der App mit selbst geschriebenen Chats; getrennt verschlüsselt, nur auf dem Gerät, kein Weg von dort zum echten Konto
 - Getarnte Mitteilungen: frei wählbarer Titel und Text, pro Kontakt eigener Text oder stumm, mit Beispielbild vom Sperrbildschirm
+- Mitteilungen auch bei geschlossener App (Push), abschaltbar und standardmäßig aus; der Server gibt dabei weder Absender noch Inhalt heraus, nur „in diesem Chat ist etwas angekommen“
+- Suche in den Nachrichten, nicht nur in Chat-Namen; läuft auf dem Gerät, der Server erfährt nichts davon, abschaltbar
+- Nachrichten ohne Internet bleiben im Chat stehen und gehen von selbst raus, sobald wieder Verbindung da ist
 - Neutrales Erscheinungsbild: Name und Symbol der App wählbar (Notizen, Kalender, Wetter, Fitness, Musik, Sounds, Podcasts, Rechner; eigene Symbole, keine Kopien fremder Marken)
 - Sicherheitsnummer zum Abgleich mit dem Kontakt, Warnung bei geändertem Schlüssel
 
-Noch nicht drin: Push-Mitteilungen bei geschlossener App (bewusst, siehe
-unten), Gruppenanrufe, Nachrichtensuche, selbstlöschende Nachrichten, Archiv.
+Noch nicht drin: Gruppenanrufe, Archiv, Warnung bei Bildschirmfotos (im
+Browser technisch nicht möglich).
 
 ## Anrufe
 
@@ -164,6 +167,15 @@ Eingebaut:
 - Admin-Schnittstelle von außen gesperrt
 - Mitteilungen sind standardmäßig aus und zeigen nie Absender oder Inhalt,
   sondern einen Tarntext. Global einstellbar, pro Kontakt überschreibbar.
+- Push bei geschlossener App ist ebenfalls standardmäßig aus. Eingeschaltet
+  gibt der Server dem Mitteilungs-Dienst nur die Chat-Adresse und die Nummer
+  der Nachricht; der Inhalt ist serverseitig abgeschaltet (`include_content:
+  false`) und die Zustellung ist zusätzlich mit Schlüsseln verschlüsselt, die
+  nur der empfangende Browser hat. Das Tarnzitat liegt dafür unverschlüsselt
+  auf dem Gerät, weil der Hintergrund-Helfer den Code nicht kennt.
+- Die Suche in Nachrichten legt eine Liste der Texte auf dem Gerät ab. Sie
+  verlässt das Gerät nie, wird beim Löschen des Geräts mitgelöscht, und
+  gelöschte sowie selbstlöschende Nachrichten fallen sofort heraus.
 - App-Sperre: Mit Code sind Anmeldung und Schlüssel auf dem Gerät verschlüsselt
   gespeichert. Sperrt nach Zeit im Hintergrund, nach 10 falschen Codes wird das
   Gerät geleert.
@@ -188,8 +200,14 @@ Grenzen, die du kennen solltest:
 - Die App-Sperre ist so stark wie der Code. Sechs Ziffern halten neugierige
   Blicke ab, aber niemanden, der das entsperrte Handy kopieren und in Ruhe
   probieren kann. Dafür einen längeren Code mit Buchstaben wählen.
-- Solange die App gesperrt oder geschlossen ist, kommen keine Mitteilungen.
-  Echter Push lässt sich später ergänzen, dann ebenfalls nur mit Tarntext.
+- Push verrät dem Mitteilungs-Dienst des Browser-Herstellers (Google, Apple,
+  Mozilla), dass dieses Gerät geweckt wurde, und wann. Was, von wem und in
+  welchem Chat erfährt er nicht. Das lässt sich nicht vermeiden, so
+  funktionieren Mitteilungen auf jedem Handy. Wer das nicht will, lässt den
+  Schalter aus und bekommt Mitteilungen nur bei offener App.
+- Auf dem iPhone geht Push nur, wenn die App auf dem Home-Bildschirm liegt.
+- Solange die App gesperrt ist, kommt die Mitteilung mit Tarntext an, der
+  Inhalt bleibt hinter dem Code.
 - Videos und andere Dateien behalten ihre Metadaten, nur Fotos werden bereinigt.
 - Eine Web-App kann Bildschirmfotos nicht verhindern.
 - Das neutrale Symbol tarnt den Home-Bildschirm. Im Browserverlauf und im

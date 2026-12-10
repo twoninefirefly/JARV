@@ -29,6 +29,9 @@ export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from './shared';
 import { decodeKey, hasPin, openVault, randomKey, unlock, updateVault, vault, wipeDevice, type Session } from './vault';
 import { tryDecoy } from './decoy';
 import { forget, forgetRoom, remember, searchEnabled, setSearchEnabled } from './search';
+import { disablePush, enablePush, tagFor as coverTag, pushActive, pushSupported, writeCovers, type CoverFile } from './push';
+import { currentSkin } from './skin';
+export { pushActive, pushSupported } from './push';
 export { findMessages, indexSize, searchEnabled, type Hit } from './search';
 
 /** Same origin in production; the dev server proxies /_matrix to the homeserver. */
@@ -199,6 +202,8 @@ export async function login(username: string, password: string): Promise<void> {
 /** Sign out and wipe every trace of this account from the device. */
 export async function logout(): Promise<void> {
   const client = app.client;
+  // Stop the server from sending notifications to a device that signed out.
+  await disablePush(client).catch(() => {});
   app.client = null;
   app.phase = 'auth';
   app.openRoomId = null;
@@ -444,6 +449,8 @@ async function start(session: Session, password?: string): Promise<void> {
 
   loadSettings(await fetchAccountData(client, SETTINGS_EVENT).catch(() => null));
   indexLoaded();
+  // The cover texts can be evicted by the browser; write them again on every start.
+  void refreshCovers();
   void applyPresence(app.settings, true);
   for (const room of client.getRooms()) {
     if (room.getMyMembership() === 'invite') void acceptInvite(room.roomId);
@@ -881,11 +888,7 @@ function notify(ev: MatrixEvent, room: Room): void {
 }
 
 /** Groups notifications per chat without putting the chat's address into the system. */
-function tagFor(roomId: string): number {
-  let h = 0;
-  for (let i = 0; i < roomId.length; i++) h = (h * 31 + roomId.charCodeAt(i)) >>> 0;
-  return h;
-}
+const tagFor = coverTag;
 
 /** An incoming call shows the same cover text as a message would: nothing hints at a call. */
 export function notifyCall(roomId: string): void {
@@ -1074,4 +1077,45 @@ export async function setSearch(on: boolean): Promise<void> {
   await setSearchEnabled(on);
   indexed.clear();
   if (on) indexLoaded();
+}
+
+// ---- notifications while the app is closed ---------------------------------
+
+/**
+ * The cover texts the background helper shows, with chats named by a number
+ * instead of their address.
+ */
+export function coverFile(): CoverFile {
+  const n = vault().notify;
+  const perChat: CoverFile['perChat'] = {};
+  for (const [roomId, d] of Object.entries(n.perChat)) perChat[String(tagFor(roomId))] = d;
+  return { title: n.title, body: n.body, icon: `/skins/${currentSkin().id}/icon-192.png`, perChat };
+}
+
+/** Keep what the helper shows in step with what the settings say. */
+export async function refreshCovers(): Promise<void> {
+  if (!vault().pushOn) return;
+  await writeCovers(coverFile());
+}
+
+/** Turn notifications-while-closed on. Returns why not, if it could not be done. */
+export async function turnOnPush(): Promise<'ok' | 'unsupported' | 'denied' | 'no-server' | 'failed'> {
+  const client = app.client;
+  if (!client) return 'failed';
+  const result = await enablePush(client, coverFile());
+  if (result === 'ok') await updateVault({ pushOn: true });
+  bump();
+  return result;
+}
+
+export async function turnOffPush(): Promise<void> {
+  await disablePush(app.client);
+  await updateVault({ pushOn: false });
+  bump();
+}
+
+/** Open a chat from outside the app, e.g. after a notification was tapped. */
+export function openRoom(roomId: string): void {
+  app.openRoomId = roomId;
+  bump();
 }

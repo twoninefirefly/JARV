@@ -69,6 +69,17 @@ user_ips_max_age: 1d
 # The server never fetches links on anyone's behalf.
 url_preview_enabled: false
 
+# A push to a phone whose app is closed carries no text and no name: the
+# gateway and the notification service learn only that something arrived.
+push:
+  include_content: false
+
+# By default the server refuses to call anything on a private address. The push
+# gateway sits on one, in the container next door, so exactly that range is
+# allowed and nothing else.
+ip_range_whitelist:
+  - '172.28.9.0/24'
+
 max_upload_size: 50M
 
 # Deleted messages and abandoned chats are purged from the database after a day.

@@ -4,6 +4,9 @@ set -eu
 cd "$(dirname "$0")"
 
 DOMAIN="${1:?usage: ./setup.sh your.domain}"
+# Used only as a contact address for the browser makers' notification services,
+# as they require. Defaults to a plain address on your own domain.
+PUSH_EMAIL="${2:-postmaster@$DOMAIN}"
 if [ -f synapse/homeserver.yaml ]; then
   echo "synapse/homeserver.yaml already exists - nothing to do." >&2
   exit 1
@@ -36,6 +39,18 @@ turn_user_lifetime: 1h
 turn_allow_guests: false
 TURN
 
+# Notifications while the app is closed: a key pair for this server. The private
+# half never leaves the machine, the public half is published next to the app.
+mkdir -p push
+if [ ! -f push/vapid_private_key.pem ]; then
+  (umask 077; openssl ecparam -name prime256v1 -genkey -noout -out push/vapid_private_key.pem)
+  chmod 644 push/vapid_private_key.pem
+fi
+APP_KEY=$(openssl ec -in push/vapid_private_key.pem -pubout -outform DER 2>/dev/null | tail -c 65 | base64 | tr -d '\n' | tr '+/' '-_' | tr -d '=')
+# The gateway address is used only by the chat server, from inside the machine.
+printf '{"key":"%s","gateway":"http://sygnal:5000/_matrix/push/v1/notify"}\n' "$APP_KEY" > push/push.json
+sed "s/@EMAIL@/$PUSH_EMAIL/" sygnal.yaml > sygnal.yaml.tmp && mv sygnal.yaml.tmp sygnal.yaml
+
 docker compose up -d
 echo
 echo "Server is starting. Next:"
@@ -43,3 +58,5 @@ echo "  1. Create your admin account (pick a long password):"
 echo "     docker compose exec synapse register_new_matrix_user -c /data/homeserver.yaml -a http://localhost:8008"
 echo "  2. Create invitation links:  ./invite.sh"
 echo "  3. For calls, open these ports in the firewall: 3478 (UDP and TCP) and 49160-49200 (UDP)."
+echo "  4. Notifications while the app is closed are ready. Each person turns them"
+echo "     on themselves under Einstellungen > Mitteilungen."

@@ -4,6 +4,7 @@ export type Disguise = { title?: string; body?: string; muted?: boolean };
 export type Vault = {
   session?: Session;
   notify: { enabled: boolean; title: string; body: string; perChat: Record<string, Disguise> };
+  pushOn: boolean;
   lockAfter: number;
   cover: boolean;
   hideCallIp?: boolean;
@@ -12,7 +13,7 @@ export type Vault = {
 export const MAX_ATTEMPTS = 10;
 export const PIN_MIN = 6;
 
-let data: Vault = { notify: { enabled: false, title: 'Erinnerung', body: 'Du hast eine neue Erinnerung.', perChat: {} }, lockAfter: 60, cover: true };
+let data: Vault = { notify: { enabled: false, title: 'Erinnerung', body: 'Du hast eine neue Erinnerung.', perChat: {} }, pushOn: false, lockAfter: 60, cover: true };
 // The preview opens behind a code, like the real app with its lock switched on.
 let pin: string | null = '4444';
 let fails = 0;

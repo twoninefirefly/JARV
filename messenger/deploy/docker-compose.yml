@@ -25,10 +25,28 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ../dist:/srv:ro
+      - ./push:/push:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
       - synapse
+      - sygnal
+
+  # Turns "something arrived" into a notification on a phone whose app is closed.
+  # It never learns who wrote or what: the chat server is configured to send it
+  # nothing but the chat's address and the message's id, and what it forwards is
+  # encrypted with keys only the receiving browser has.
+  sygnal:
+    image: matrixdotorg/sygnal:latest
+    restart: unless-stopped
+    volumes:
+      - ./sygnal.yaml:/sygnal.yaml:ro
+      - ./push:/push:ro
+    environment:
+      SYGNAL_CONF: /sygnal.yaml
+    # Reachable only from the other containers, never from the internet directly.
+    expose:
+      - "5000"
 
   # Relay for voice and video calls. Lets two phones in different networks reach
   # each other and, with the app's default setting, keeps their IP addresses from
@@ -44,3 +62,11 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+
+# A fixed address range for the containers, so the chat server can be allowed
+# to reach the push gateway and nothing else inside the machine.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.28.9.0/24

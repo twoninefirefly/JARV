@@ -13,7 +13,7 @@ cpSync(new URL('assets/', from), new URL('assets/', out), { recursive: true });
 const icon = `data:image/svg+xml,${encodeURIComponent(readFileSync(new URL('kimbo/icon.svg', skins), 'utf8'))}`;
 const html = readFileSync(new URL('index.html', from), 'utf8')
   .replaceAll('"/skins/', '"skins/')
-  .replace('<div id="root"></div>', `<div id="root"><div class="splash"><img src="${icon}" alt=""><span class="wordmark">Kimbo</span></div></div>`);
+  .replace('<div id="root"></div>', `<div id="root"><div class="splash"><span class="mark"><img src="${icon}" alt=""></span><span class="wordmark">Kimbo</span></div></div>`);
 writeFileSync(new URL('index.html', out), html);
 writeFileSync(new URL('.nojekyll', out), '');
 

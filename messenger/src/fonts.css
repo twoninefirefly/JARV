@@ -1,0 +1,10 @@
+/* The app brings its own typefaces, so it looks the same on every device and
+   needs nothing from the network. Inter carries the text, Jost the name plate
+   and the headings: geometric, wide, a little like an engraved card. */
+@font-face { font-family: 'Kimbo Text'; src: url('./fonts/inter-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Kimbo Text'; src: url('./fonts/inter-latin-500-normal.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Kimbo Text'; src: url('./fonts/inter-latin-600-normal.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Kimbo Text'; src: url('./fonts/inter-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Kimbo Display'; src: url('./fonts/jost-latin-500-normal.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Kimbo Display'; src: url('./fonts/jost-latin-600-normal.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Kimbo Display'; src: url('./fonts/jost-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }

@@ -21,7 +21,7 @@ const page = `<!DOCTYPE html>
 <style>${css}</style>
 </head>
 <body>
-<div id="root"><div class="splash"><img src="${icon}" alt=""><span class="wordmark">Kimbo</span></div></div>
+<div id="root"><div class="splash"><span class="mark"><img src="${icon}" alt=""></span><span class="wordmark">Kimbo</span></div></div>
 <script type="module">${js}</script>
 </body>
 </html>

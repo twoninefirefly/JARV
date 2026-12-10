@@ -23,7 +23,7 @@ export function Splash({ waiting }: { waiting: boolean }) {
   const skin = currentSkin();
   return (
     <div className="splash">
-      <img src={skinIcon(skin)} alt="" />
+      <span className="mark"><img src={skinIcon(skin)} alt="" /></span>
       <span className="wordmark">{skin.name}</span>
       <span className={`spinner ${waiting ? '' : 'hidden'}`} />
     </div>

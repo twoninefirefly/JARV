@@ -12,7 +12,7 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Anmeldung nur mit Einladungscode, Einladungslinks mit Ablaufdatum
 - Einzel- und Gruppenchats, immer verschlüsselt; „Neue Gruppe“ direkt oben in der Chatliste
 - Sicherheits-Anzeige oben in der Mitte, Antippen zeigt, was geschützt ist
-- Fotos, Videos, Dateien und Sprachnachrichten, ebenfalls verschlüsselt
+- Fotos, Videos, Dateien und Sprachnachrichten, ebenfalls verschlüsselt; Vorschau vor dem Senden, Sprachnachrichten mit echter Wellenform
 - Antworten, Reaktionen, Bearbeiten, Weiterleiten, „Für alle löschen“
 - Haken für gesendet und gelesen, „schreibt …“, online / zuletzt online
 - Online-Status und Lesebestätigungen abschaltbar
@@ -23,7 +23,8 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Mehrere Geräte pro Konto, Geräte aus der Ferne abmelden
 - Wiederherstellungsschlüssel für neue Geräte, Zurücksetzen bei Verlust
 - Sprach- und Videoanrufe zu zweit, verschlüsselt, mit Stummschalten und Kamera aus
-- Schwarzes Erscheinungsbild mit graviertem Hintergrundmuster, kurzes Logo beim Öffnen, installierbar als App
+- Schwarzes Erscheinungsbild mit graviertem Hintergrundmuster, kurzes Logo beim Öffnen mit Lichtstreifen, installierbar als App
+- Eigene Schriften (Inter für den Text, Jost für Titel und Namenszug), mitgeliefert, kein Nachladen aus dem Netz
 - Vier Farbstimmungen (Dark Mode, Midnight, Gold, Platin), umschaltbar oben in der Leiste
 - Vier Hintergründe zur Wahl (Wellen, Bänder, Raster, Ohne), erzeugt mit Seedream 5.5 und als Bilder in `public/backdrops/` abgelegt
 - Selbstlöschende Nachrichten pro Chat (1 Stunde, 1 Tag, 1 Woche), mit Countdown an der Nachricht

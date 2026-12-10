@@ -343,19 +343,27 @@ function AudioBody({ file, mimetype, duration }: { file: EncryptedFile; mimetype
   const audio = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
+  const [peaks, setPeaks] = useState<number[] | null>(null);
   useEffect(() => () => audio.current?.pause(), []);
 
+  const open = async (): Promise<HTMLAudioElement> => {
+    if (audio.current) return audio.current;
+    const url = await decryptedUrl(file, mimetype);
+    const a = new Audio(url);
+    a.ontimeupdate = () => setPos(a.currentTime * 1000);
+    a.onended = () => {
+      setPlaying(false);
+      setPos(0);
+    };
+    audio.current = a;
+    // The bars are the real loudness of this recording, read once from the
+    // decrypted copy that is already in memory for playback.
+    void readPeaks(url).then(setPeaks, () => setPeaks(null));
+    return a;
+  };
+
   const toggle = async () => {
-    if (!audio.current) {
-      const a = new Audio(await decryptedUrl(file, mimetype));
-      a.ontimeupdate = () => setPos(a.currentTime * 1000);
-      a.onended = () => {
-        setPlaying(false);
-        setPos(0);
-      };
-      audio.current = a;
-    }
-    const a = audio.current;
+    const a = await open();
     if (a.paused) {
       await a.play().catch(() => {});
       setPlaying(!a.paused);
@@ -364,14 +372,60 @@ function AudioBody({ file, mimetype, duration }: { file: EncryptedFile; mimetype
       setPlaying(false);
     }
   };
+
   const total = duration || (audio.current && isFinite(audio.current.duration) ? audio.current.duration * 1000 : 0);
+  const done = total ? Math.min(1, pos / total) : 0;
+  const bars = peaks ?? FLAT;
+
+  const seek = async (e: React.MouseEvent<HTMLSpanElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const at = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+    const a = await open();
+    if (isFinite(a.duration)) {
+      a.currentTime = a.duration * at;
+      setPos(a.currentTime * 1000);
+    }
+  };
+
   return (
     <span className="audio">
       <button className="audio-btn" onClick={() => void toggle()} aria-label={playing ? 'Pause' : 'Abspielen'}>{playing ? <Icon.pause /> : <Icon.play />}</button>
-      <span className="audio-bar"><i style={{ width: total ? `${Math.min(100, (pos / total) * 100)}%` : '0%' }} /></span>
+      <span className={`wave ${peaks ? '' : 'flat'}`} onClick={(e) => void seek(e)} role="presentation">
+        {bars.map((h, i) => (
+          <i key={i} className={i / bars.length < done ? 'on' : ''} style={{ height: `${Math.round(14 + h * 86)}%` }} />
+        ))}
+      </span>
       <span className="audio-time">{mmss(playing || pos ? pos : total)}</span>
     </span>
   );
+}
+
+/** Equal bars until the real shape of the recording is known. */
+const FLAT = Array.from({ length: 34 }, () => 0.28);
+
+/** The loudness of a recording, boiled down to one value per bar. */
+async function readPeaks(url: string, count = 34): Promise<number[]> {
+  const Ctx: typeof AudioContext = (window as any).AudioContext ?? (window as any).webkitAudioContext;
+  if (!Ctx) throw new Error('no audio support');
+  const bytes = await (await fetch(url)).arrayBuffer();
+  const ctx = new Ctx();
+  try {
+    const buffer = await ctx.decodeAudioData(bytes);
+    const data = buffer.getChannelData(0);
+    const step = Math.max(1, Math.floor(data.length / count));
+    const out: number[] = [];
+    for (let i = 0; i < count; i++) {
+      let sum = 0;
+      const from = i * step;
+      const to = Math.min(data.length, from + step);
+      for (let j = from; j < to; j++) sum += data[j] * data[j];
+      out.push(Math.sqrt(sum / Math.max(1, to - from)));
+    }
+    const top = Math.max(...out, 0.0001);
+    return out.map((v) => Math.min(1, v / top));
+  } finally {
+    void ctx.close().catch(() => {});
+  }
 }
 
 function FileBody({ file, name, size }: { file: EncryptedFile; name: string; size: number }) {
@@ -503,6 +557,7 @@ function ForwardSheet({ from, ev, onClose }: { from: Room; ev: MatrixEvent; onCl
 function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixEvent | null; editing: MatrixEvent | null; onDone: () => void }) {
   const [text, setText] = useState(() => drafts.get(room.roomId) ?? '');
   const [uploads, setUploads] = useState(0);
+  const [pending, setPending] = useState<File[]>([]);
   const [error, setError] = useState('');
   const [recording, setRecording] = useState<{ since: number } | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -633,6 +688,17 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
   const context = editing ?? reply;
 
   return (
+    <>
+    {pending.length > 0 && (
+      <AttachSheet
+        files={pending}
+        onClose={() => setPending([])}
+        onSend={(list) => {
+          setPending([]);
+          for (const f of list) void sendFile(f, f.name);
+        }}
+      />
+    )}
     <footer className="composer glass">
       {context && (
         <div className="composer-context">
@@ -659,7 +725,8 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
             multiple
             hidden
             onChange={(e) => {
-              for (const f of Array.from(e.target.files ?? [])) void sendFile(f, f.name);
+              const picked = Array.from(e.target.files ?? []);
+              if (picked.length) setPending((cur) => [...cur, ...picked]);
               e.target.value = '';
             }}
           />
@@ -690,5 +757,50 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
       )}
       {emojiOpen && !recording && <div className="composer-emoji"><EmojiPicker onPick={insertEmoji} /></div>}
     </footer>
+    </>
+  );
+}
+
+/** What you picked, before it goes out. Nothing is uploaded until you send. */
+function AttachSheet({ files, onClose, onSend }: { files: File[]; onClose: () => void; onSend: (files: File[]) => void }) {
+  const [list, setList] = useState(files);
+  useEffect(() => setList(files), [files]);
+  const urls = useRef(new Map<File, string>());
+  useEffect(() => {
+    const map = urls.current;
+    return () => {
+      for (const u of map.values()) URL.revokeObjectURL(u);
+      map.clear();
+    };
+  }, []);
+  const preview = (f: File): string | null => {
+    if (!f.type.startsWith('image/')) return null;
+    let u = urls.current.get(f);
+    if (!u) {
+      u = URL.createObjectURL(f);
+      urls.current.set(f, u);
+    }
+    return u;
+  };
+  const mb = list.reduce((n, f) => n + f.size, 0) / 1024 / 1024;
+
+  return (
+    <Sheet title={list.length === 1 ? 'Senden?' : `${list.length} Dateien senden?`} onClose={onClose}>
+      <p className="lead">Erst beim Senden wird verschlüsselt und hochgeladen. Vorher sieht das niemand außer dir.</p>
+      <div className="attach-grid">
+        {list.map((f, i) => {
+          const url = preview(f);
+          return (
+            <figure key={i} className="attach">
+              {url ? <img src={url} alt="" /> : <span className="attach-file"><Icon.file /></span>}
+              <figcaption>{f.name}</figcaption>
+              <button className="attach-x" aria-label={`${f.name} entfernen`} onClick={() => setList(list.filter((_, j) => j !== i))}><Icon.close /></button>
+            </figure>
+          );
+        })}
+      </div>
+      <p className="hint">Zusammen {mb < 0.1 ? '<0,1' : mb.toFixed(1)} MB.</p>
+      <button className="primary" disabled={list.length === 0} onClick={() => onSend(list)}>Senden</button>
+    </Sheet>
   );
 }

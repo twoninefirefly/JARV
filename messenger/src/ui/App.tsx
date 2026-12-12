@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { app, bump, mx, openDirectChat, toUserId, useApp } from '../mx';
+import { app, bump, chatRooms, me, mx, openDirectChat, toUserId, useApp } from '../mx';
 import { Auth, RecoveryEnter, RecoverySetup, RecoveryShow } from './Auth';
 import { ChatList } from './ChatList';
 import { ChatView } from './ChatView';
 import { Settings } from './Settings';
-import { Icon } from './bits';
+import { Avatar, Icon } from './bits';
 import { CallScreen } from './Call';
 import { DecoyApp } from './Decoy';
 import { Locked, Offline, Splash } from './Security';
@@ -33,7 +33,7 @@ export function closeChat(): void {
 
 export function App() {
   useApp();
-  const [tab, setTab] = useState<'chats' | 'settings'>('chats');
+  const [tab, setTab] = useState<'chats' | 'settings' | 'du'>('chats');
 
   useEffect(() => {
     const onPop = () => {
@@ -57,6 +57,11 @@ export function App() {
       /* no history: the address simply stays */
     }
     void openDirectChat(toUserId(who)).then(openChat, () => {});
+  }, [app.phase]);
+
+  // Signing in or unlocking always lands on the chats, never on the tab that was last open.
+  useEffect(() => {
+    if (app.phase !== 'ready') setTab('chats');
   }, [app.phase]);
 
   // The name plate stays for a second, like a door that opens unhurriedly.
@@ -85,13 +90,23 @@ export function App() {
   }
 
   const room = app.openRoomId ? mx().getRoom(app.openRoomId) : null;
+  const self = mx().getUser(me());
+  const unread = chatRooms().reduce((n, r) => n + (r.getUnreadNotificationCount() || 0), 0);
   return (
     <div className={`shell ${room ? 'has-chat' : ''}`}>
       <aside className="pane-list">
-        {tab === 'chats' ? <ChatList /> : <Settings />}
+        {tab === 'chats' ? <ChatList /> : <Settings key={tab} part={tab === 'du' ? 'du' : 'app'} />}
         <nav className="tabbar glass">
-          <button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}><Icon.chats /><span>Chats</span></button>
+          <button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}>
+            <span className="tab-icon"><Icon.chats />{unread > 0 && <i className="tab-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</i>}</span>
+            <span>Chats</span>
+          </button>
           <button className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}><Icon.settings /><span>Einstellungen</span></button>
+          {/* The person's own corner, marked by their picture rather than a symbol. */}
+          <button className={tab === 'du' ? 'on' : ''} onClick={() => setTab('du')}>
+            <span className="tab-me" aria-hidden="true"><Avatar id={me()} name={self?.displayName ?? me()} mxc={self?.avatarUrl} size={24} /></span>
+            <span>Du</span>
+          </button>
         </nav>
       </aside>
       <main className="pane-chat">

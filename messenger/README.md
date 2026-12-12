@@ -18,6 +18,7 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Online-Status und Lesebestätigungen abschaltbar
 - Aktivität („Am Essen“, „Schlafe“ …) mit Vorschlägen oder eigenem Text, sichtbar in der Lobby über der Chatliste, auf Wunsch mit Ablaufzeit
 - Vollständige Emoji-Auswahl mit Suche und Hauttönen, für Nachrichten, Reaktionen und Aktivität
+- Reiter „Du“ unten rechts mit eigenem Profilbild: Bild, Name, Aktivität, QR-Code, Geräte, Abmelden; die Einstellungen der App liegen im Reiter daneben
 - Profilbild und Name, Gruppenbild, Mitglieder hinzufügen und entfernen
 - Blockieren, Chat löschen, Gruppe verlassen
 - Mehrere Geräte pro Konto, Geräte aus der Ferne abmelden
@@ -25,8 +26,8 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Sprach- und Videoanrufe zu zweit, verschlüsselt, mit Stummschalten und Kamera aus
 - Schwarzes Erscheinungsbild mit graviertem Hintergrundmuster, kurzes Logo beim Öffnen mit Lichtstreifen, installierbar als App
 - Eigene Schriften (Inter für den Text, Jost für Titel und Namenszug), mitgeliefert, kein Nachladen aus dem Netz
-- Vier Farbstimmungen (Dark Mode, Midnight, Gold, Platin), umschaltbar oben in der Leiste
-- Vier Hintergründe zur Wahl (Wellen, Bänder, Raster, Ohne), erzeugt mit Seedream 5.5 und als Bilder in `public/backdrops/` abgelegt
+- Sechs Farbstimmungen (Dark Mode, Midnight, Gold, Platin, Pink, Creme), umschaltbar oben in der Leiste und in den Einstellungen; Pink und Creme ändern auch die Formen von Schaltflächen und Sprechblasen, Creme ist das eine helle Aussehen
+- Fünf Hintergründe zur Wahl (Schlicht als Standard: ein ruhiger Schimmer in der gewählten Farbe; dazu Wellen, Bänder, Raster, Ohne), erzeugt mit Seedream 5.5 und als Bilder in `public/backdrops/` abgelegt
 - Selbstlöschende Nachrichten pro Chat (1 Stunde, 1 Tag, 1 Woche), mit Countdown an der Nachricht
 - Eigener QR-Code zum Abfotografieren, öffnet beim Gegenüber direkt einen Chat
 - App-Sperre mit Code, automatisches Sperren, Inhalt im App-Umschalter verborgen

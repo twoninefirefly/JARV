@@ -202,7 +202,7 @@ export function BackdropPicker({ onClose }: { onClose: () => void }) {
   const [active, setActive] = useState(currentBackdrop().id);
   return (
     <Sheet title="Hintergrund" onClose={onClose}>
-      <p className="lead">Das gravierte Muster hinter den Chats. Bei Gold und Midnight färbt es sich mit.</p>
+      <p className="lead">Was hinter den Chats liegt. „Schlicht“ ist ein ruhiger Schimmer in deiner Farbe, die anderen sind gravierte Muster.</p>
       <div className="backdrops">
         {BACKDROPS.map((b) => (
           <button
@@ -215,12 +215,12 @@ export function BackdropPicker({ onClose }: { onClose: () => void }) {
               bump();
             }}
           >
-            <span className="sheet-thumb" style={{ backgroundImage: backdropThumb(b) ? `url("${backdropThumb(b)}")` : undefined }} />
+            <span className={`sheet-thumb thumb-${b.id}`} style={{ backgroundImage: backdropThumb(b) ? `url("${backdropThumb(b)}")` : undefined }} />
             <span>{b.label}</span>
           </button>
         ))}
       </div>
-      <p className="hint">Bleibt nur auf diesem Gerät. „Ohne“ lässt den Hintergrund schlicht schwarz.</p>
+      <p className="hint">Bleibt nur auf diesem Gerät. „Ohne“ lässt den Hintergrund ganz leer.</p>
     </Sheet>
   );
 }

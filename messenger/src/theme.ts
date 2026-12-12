@@ -1,9 +1,13 @@
-// The colour of the app. All looks are dark; they differ in tone and accent.
+// The colour of the app. Most looks are dark and differ in tone and accent;
+// Pink and Creme also change the shapes: how round buttons and bubbles are,
+// and Creme is the one light look, set like writing paper.
 export const THEMES = [
   { id: 'dark', label: 'Dark Mode', bar: '#000000' },
   { id: 'midnight', label: 'Midnight', bar: '#05070d' },
   { id: 'gold', label: 'Gold', bar: '#000000' },
   { id: 'platin', label: 'Platin', bar: '#111214' },
+  { id: 'pink', label: 'Pink', bar: '#14060d' },
+  { id: 'creme', label: 'Creme', bar: '#f3ead9' },
 ] as const;
 export type Theme = (typeof THEMES)[number];
 const KEY = 'kimbo.theme';

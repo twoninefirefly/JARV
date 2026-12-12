@@ -895,3 +895,108 @@ html[data-theme='midnight'] body::before, html[data-theme='midnight'] .pane-chat
   color: var(--label2);
 }
 .chat-row.hit .chat-row-preview { color: var(--label2); }
+
+/* ---- three tabs: chats, settings, and the person's own corner ------------- */
+
+.tabbar button { min-width: 86px; }
+.tab-icon { position: relative; display: grid; }
+.tab-badge {
+  position: absolute; top: -5px; left: calc(50% + 6px); min-width: 17px; height: 17px; padding: 0 5px;
+  display: grid; place-items: center; border-radius: 9px; background: var(--mine); color: var(--on-accent);
+  font-size: 10px; font-weight: 700; font-style: normal; box-shadow: 0 0 0 2px var(--bg);
+}
+.tab-me { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; transition: box-shadow 0.2s; }
+.tab-me .avatar { font-size: 10px !important; }
+.tabbar button.on .tab-me { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--accent); }
+.theme-chips { padding: 12px 14px; }
+
+/* ---- the plain background: a quiet glow in the colour of the look ---------- */
+
+html[data-backdrop='schlicht'] body::before,
+html[data-backdrop='schlicht'] .pane-chat::before,
+.thumb-schlicht {
+  background-image:
+    radial-gradient(120% 55% at 50% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 72%),
+    radial-gradient(80% 45% at 100% 100%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%) !important;
+  filter: none !important;
+}
+html[data-backdrop='schlicht'] .pane-chat::before { opacity: 1; }
+.thumb-schlicht, .thumb-kein { background-color: var(--bg) !important; }
+
+/* ---- Pink: dark berry, soft and round ------------------------------------- */
+
+:root[data-theme='pink'] {
+  --bg: #14060d; --grouped: #14060d; --card: #23101a; --chrome: #170810; --theirs: #2c1522;
+  --accent: #ff7ab6; --on-accent: #ffffff; --mine: linear-gradient(160deg, #f5569d 0%, #e23a88 60%, #c92876 100%);
+  --ring: linear-gradient(140deg, #ffc4de, #f5569d 55%, #6d1a44); --sep: rgba(255, 150, 200, 0.14); --gilt: #ff9cc8;
+  --read: #ffffff; --fill: rgba(255, 140, 190, 0.1); --fill-strong: rgba(255, 140, 190, 0.2);
+}
+:root[data-theme='pink'] .sheet { background: #1a0a12; }
+:root[data-theme='pink'] .bubble { border-radius: 26px; }
+:root[data-theme='pink'] .primary, :root[data-theme='pink'] .round-btn.send { box-shadow: 0 6px 22px rgba(245, 86, 157, 0.42); }
+:root[data-theme='pink'] .secondary { border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent); background: transparent; }
+:root[data-theme='pink'] .group, :root[data-theme='pink'] .chat-row { border-radius: 28px; }
+:root[data-theme='pink'] .tabbar button.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+:root[data-theme='pink'] .toggle.on i { background: #fff; }
+:root[data-theme='pink'] .msg.mine .meta .ticks { color: rgba(255, 255, 255, 0.75); }
+:root[data-theme='pink'] .avatar { background-color: #3a1a2b !important; color: #ffd3e6; }
+:root[data-theme='pink'] .reaction.own { background: var(--accent); }
+
+/* ---- Creme: the one light look, set like writing paper -------------------- */
+
+:root[data-theme='creme'] {
+  color-scheme: light;
+  --bg: #f3ead9; --grouped: #f3ead9; --card: #fbf6ea; --chrome: #f3ead9; --theirs: #fffaf0;
+  --label: #2a2018; --label2: rgba(62, 46, 30, 0.68); --label3: rgba(62, 46, 30, 0.38);
+  --sep: rgba(92, 66, 36, 0.18); --fill: rgba(122, 90, 50, 0.1); --fill-strong: rgba(122, 90, 50, 0.2);
+  --accent: #8a5326; --on-accent: #fff8ea; --mine: linear-gradient(160deg, #a2673a 0%, #8a5326 60%, #74431d 100%);
+  --ring: linear-gradient(140deg, #d9b98c, #8a5326 55%, #4a2c10); --gilt: #8a5326; --read: #ffe2b0;
+  --danger: #b3261e; --green: #2e7d4f;
+  --shadow: 0 10px 30px rgba(82, 56, 24, 0.18), 0 0 0 0.5px rgba(92, 66, 36, 0.16);
+  --glass-edge: rgba(92, 66, 36, 0.2);
+  --display: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+}
+html[data-theme='creme'], html[data-theme='creme'] body { background: var(--bg); }
+:root[data-theme='creme'] .sheet { background: #f7efdf; }
+/* Shapes: squarer, with a fine drawn edge instead of glow. */
+:root[data-theme='creme'] .bubble { border-radius: 14px; }
+:root[data-theme='creme'] .msg.theirs .bubble:not(.media) { background-image: none; box-shadow: 0 0 0 0.5px var(--sep), 0 1px 2px rgba(82, 56, 24, 0.1); }
+:root[data-theme='creme'] .msg.mine .bubble:not(.media) { box-shadow: 0 1px 3px rgba(82, 56, 24, 0.25); }
+:root[data-theme='creme'] .primary, :root[data-theme='creme'] .secondary { border-radius: 12px; }
+:root[data-theme='creme'] .primary { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.3) inset, 0 2px 6px rgba(82, 56, 24, 0.25); }
+:root[data-theme='creme'] .secondary { background: transparent; border: 1px solid var(--accent); }
+:root[data-theme='creme'] .group, :root[data-theme='creme'] .field-group, :root[data-theme='creme'] .recovery-key, :root[data-theme='creme'] .skin, :root[data-theme='creme'] .activity-edit, :root[data-theme='creme'] .activity-picker, :root[data-theme='creme'] .composer-emoji { border-radius: 14px; box-shadow: 0 0 0 0.5px var(--sep), 0 1px 2px rgba(82, 56, 24, 0.06); }
+:root[data-theme='creme'] .chat-row, :root[data-theme='creme'] .chip, :root[data-theme='creme'] .search, :root[data-theme='creme'] .composer textarea, :root[data-theme='creme'] .backdrop { border-radius: 12px; }
+:root[data-theme='creme'] .round-btn, :root[data-theme='creme'] .round-btn.send { border-radius: 12px; }
+:root[data-theme='creme'] .composer textarea { background: var(--card); box-shadow: 0 0 0 0.5px var(--sep); }
+:root[data-theme='creme'] .tabbar { border-radius: 18px; background: color-mix(in srgb, #fbf6ea 86%, transparent); box-shadow: 0 10px 30px rgba(82, 56, 24, 0.2), inset 0 0 0 0.5px var(--glass-edge); }
+:root[data-theme='creme'] .tabbar button { border-radius: 13px; }
+:root[data-theme='creme'] .tabbar button.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+:root[data-theme='creme'] .menu-reactions, :root[data-theme='creme'] .menu { background: color-mix(in srgb, #fbf6ea 94%, transparent); border-radius: 14px; }
+:root[data-theme='creme'] .toggle { background: rgba(122, 90, 50, 0.24); }
+:root[data-theme='creme'] .toggle.on { background: var(--accent); }
+:root[data-theme='creme'] .toggle i, :root[data-theme='creme'] .toggle.on i { background: #fffaf0; box-shadow: 0 1px 3px rgba(82, 56, 24, 0.35); }
+:root[data-theme='creme'] .segmented button.on { background: #fffaf0; box-shadow: 0 1px 3px rgba(82, 56, 24, 0.2); }
+:root[data-theme='creme'] .avatar { background-color: #e6d6ba !important; background-image: linear-gradient(150deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 55%); box-shadow: inset 0 0 0 0.5px rgba(92, 66, 36, 0.25); color: #5a3c1c; }
+:root[data-theme='creme'] .avatar.icon { background-color: rgba(122, 90, 50, 0.12) !important; }
+:root[data-theme='creme'] .lobby-badge, :root[data-theme='creme'] .reaction { background: #fffaf0; box-shadow: 0 0 0 0.5px var(--sep); }
+:root[data-theme='creme'] .reaction.own { background: var(--accent); }
+:root[data-theme='creme'] .reaction.own b { color: var(--on-accent); }
+:root[data-theme='creme'] .msg.mine .meta .ticks { color: rgba(255, 248, 234, 0.75); }
+:root[data-theme='creme'] .msg.mine .quote, :root[data-theme='creme'] .msg.mine .audio-btn, :root[data-theme='creme'] .msg.mine .file-icon { background: rgba(255, 248, 234, 0.16); }
+:root[data-theme='creme'] .msg.mine .audio-bar { background: rgba(255, 248, 234, 0.3); }
+:root[data-theme='creme'] .theme-btn { border-left-color: var(--sep); }
+:root[data-theme='creme'] .theme-btn:active { background: var(--fill); }
+:root[data-theme='creme'] .backdrop span.sheet-thumb { box-shadow: inset 0 0 0 0.5px var(--sep); }
+:root[data-theme='creme'] .shield-hero span { background: radial-gradient(circle at 30% 20%, #fffaf0, #ead9bb); box-shadow: inset 0 0 0 0.5px rgba(138, 83, 38, 0.5); }
+:root[data-theme='creme'] .list-head h1, :root[data-theme='creme'] .sheet-head h2 { font-weight: 700; letter-spacing: -0.01em; }
+/* The engraved pictures are drawn light on black; on paper they are turned over. */
+html[data-theme='creme'] body::before, html[data-theme='creme'] .pane-chat::before { filter: invert(1) sepia(0.5); mix-blend-mode: multiply; }
+html[data-theme='creme'][data-backdrop='schlicht'] body::before, html[data-theme='creme'][data-backdrop='schlicht'] .pane-chat::before { mix-blend-mode: normal; }
+html[data-theme='pink'] body::before, html[data-theme='pink'] .pane-chat::before { filter: sepia(0.7) saturate(2.2) hue-rotate(285deg); }
+:root[data-theme='creme'] .shield-pill { background: #fbf6ea; color: var(--label2); box-shadow: 0 0 0 0.5px var(--glass-edge), 0 4px 14px rgba(82, 56, 24, 0.14); }
+:root[data-theme='creme'] .shield-pill b { color: var(--label); }
+:root[data-theme='creme'] .shield-pill i { border-left-color: var(--sep); }
+:root[data-theme='creme'] .shield-dot { background: var(--green); }
+/* "Read" is marked in the accent wherever the ticks sit on paper, not on a bubble. */
+:root[data-theme='creme'] .chat-row .ticks.read, :root[data-theme='pink'] .chat-row .ticks.read { color: var(--accent); }

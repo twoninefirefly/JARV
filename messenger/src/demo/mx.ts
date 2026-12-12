@@ -449,7 +449,6 @@ const enter = (): void => {
   bump();
   if (welcomed) return;
   welcomed = true;
-  setTimeout(ringOnce, 25_000);
 };
 
 export async function register(): Promise<void> {
@@ -617,15 +616,6 @@ export function endCall(): void {
 
 export const setCallMuted = (muted: boolean): void => setCall({ muted });
 export const setCallCamera = (cameraOff: boolean): void => setCall({ cameraOff });
-
-/** Once per visit someone calls, so the incoming screen can be seen too. */
-function ringOnce(): void {
-  const room = rooms.find((r) => r.partner === ES);
-  if (!room || app.call || app.phase !== 'ready') return;
-  app.call = { roomId: room.roomId, video: false, phase: 'incoming', since: 0, muted: false, cameraOff: false };
-  bump();
-  callTimer = window.setTimeout(() => app.call?.phase === 'incoming' && (setCall({ phase: 'ended', note: 'Verpasster Anruf' }), (callTimer = window.setTimeout(() => setCall(null), 1200))), 15_000);
-}
 
 // ---- contact identities -------------------------------------------------------
 

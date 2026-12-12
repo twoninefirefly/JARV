@@ -5,6 +5,7 @@ import { updateVault, vault } from '../vault';
 import { Avatar, Icon, Row, Sheet, Toggle } from './bits';
 import { blocked, setBlocked } from './Info';
 import { ActivityEditor } from './Activity';
+import { THEMES, applyTheme, currentTheme } from '../theme';
 import { BackdropPicker, LockSettings, NotifySettings, SkinPicker } from './Security';
 import { currentSkin } from '../skin';
 import { currentBackdrop } from '../backdrop';
@@ -16,8 +17,14 @@ window.addEventListener('beforeinstallprompt', (e) => {
   installPrompt = e;
 });
 
-export function Settings() {
+/**
+ * Two screens share this: "Du" holds everything about the person (picture,
+ * name, activity, devices, signing out), "Einstellungen" everything about how
+ * the app behaves on this device.
+ */
+export function Settings({ part }: { part: 'du' | 'app' }) {
   useApp();
+  const du = part === 'du';
   const client = mx();
   const user = client.getUser(me());
   const picker = useRef<HTMLInputElement>(null);
@@ -44,9 +51,11 @@ export function Settings() {
   return (
     <div className="list-view">
       <header className="list-head glass">
-        <div className="list-head-row"><h1>Einstellungen</h1></div>
+        <div className="list-head-row"><h1>{du ? 'Du' : 'Einstellungen'}</h1></div>
       </header>
       <div className="list-scroll settings">
+        {du && (
+          <>
         <div className="profile-head">
           <button className="avatar-edit" onClick={() => picker.current?.click()} aria-label="Profilbild ändern">
             <Avatar id={me()} name={user?.displayName ?? me()} mxc={user?.avatarUrl} size={104} />
@@ -79,7 +88,11 @@ export function Settings() {
           <Row title="Aktivität" detail={activity ? `${activity.emoji} ${activity.text}` : 'Zeig den anderen, was du gerade machst.'} onClick={() => setActivityOpen(true)} />
           <Row title={<><Icon.qr /> Mein QR-Code</>} detail="Zum Abfotografieren, damit dich jemand ohne Abtippen findet." onClick={() => setQr(true)} />
         </div>
+          </>
+        )}
 
+        {!du && (
+          <>
         <h4 className="group-title">Privatsphäre</h4>
         <div className="group">
           <Row title="Online-Status zeigen" detail="Wenn aus, siehst du auch den Status anderer nicht." right={<Toggle label="Online-Status zeigen" on={s.showOnline} onChange={(v) => void saveSettings({ showOnline: v })} />} />
@@ -108,6 +121,21 @@ export function Settings() {
           <Row title="Hintergrund" detail={`Muster hinter den Nachrichten: ${currentBackdrop().label}.`} onClick={() => setBackdrop(true)} />
         </div>
 
+        <h4 className="group-title">Farbe</h4>
+        <div className="group">
+          <div className="row chips-row theme-chips">
+            {THEMES.map((t) => (
+              <button key={t.id} className={`chip ${currentTheme().id === t.id ? 'on' : ''}`} aria-pressed={currentTheme().id === t.id} onClick={() => (applyTheme(t.id), bump())}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+          </>
+        )}
+
+        {du && (
+          <>
         <h4 className="group-title">Sicherheit</h4>
         <div className="group">
           <Row title="Dieses Gerät ist bestätigt" detail="Nachrichten gehen nur an Geräte, die mit dem Wiederherstellungsschlüssel bestätigt wurden. Deine Schlüssel sind verschlüsselt gesichert." />
@@ -134,7 +162,10 @@ export function Settings() {
           </>
         )}
 
-        {!standalone && (
+          </>
+        )}
+
+        {!du && !standalone && (
           <>
             <h4 className="group-title">App installieren</h4>
             <div className="group">
@@ -147,6 +178,7 @@ export function Settings() {
           </>
         )}
 
+        {du && (
         <div className="group">
           {confirmOut ? (
             <Row danger title="Wirklich abmelden? Ohne Wiederherstellungsschlüssel sind alte Nachrichten danach nicht mehr lesbar." onClick={() => void logout()} />
@@ -154,6 +186,7 @@ export function Settings() {
             <Row danger title="Abmelden" onClick={() => setConfirmOut(true)} />
           )}
         </div>
+        )}
         <p className="version">Version 0.2 · Prototyp</p>
       </div>
       {qr && <MyQrCode onClose={() => setQr(false)} />}

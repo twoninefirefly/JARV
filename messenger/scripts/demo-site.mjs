@@ -16,6 +16,9 @@ cpSync(new URL('assets/', from), new URL('assets/', out), { recursive: true });
 const html = readFileSync(new URL('index.html', from), 'utf8').replaceAll('"/skins/', '"skins/');
 writeFileSync(new URL('index.html', out), html);
 writeFileSync(new URL('.nojekyll', out), '');
+// The offline helper, so the installed site also opens without a connection.
+// The preview build skips the public folder, so it is taken from the source.
+cpSync(new URL('../public/sw.js', import.meta.url), new URL('sw.js', out));
 
 for (const id of readdirSync(skins)) {
   cpSync(new URL(`${id}/`, skins), new URL(`skins/${id}/`, out), { recursive: true });

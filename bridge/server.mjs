@@ -482,16 +482,15 @@ const VOICE_ID = process.env.JARVIS_VOICE_ID ?? 'JBFqnCBsd6RMkjVDRZzb'
 /**
  * Which ElevenLabs model speaks.
  *
- * Multilingual v2 by default, because it is the one that sounds like a person
- * speaking German rather than a fast reader of it: the stress falls where it
- * should and compound words hold together. It is slower to the first sound
- * than Flash, by a few hundred milliseconds a sentence. Set
- * JARVIS_TTS_MODEL=eleven_flash_v2_5 to take the speed back at the cost of
- * that quality. If the configured model is refused (an account without
- * access, a model retired upstream), the request is retried once on Flash, so
- * a model problem costs quality for a sentence and never his voice.
+ * Flash v2.5 by default, the user's choice: the first sound arrives in a
+ * fraction of the time Multilingual v2 takes, and with each sentence carrying
+ * the one before it as context the flatter delivery matters less than the
+ * wait did. Set JARVIS_TTS_MODEL=eleven_multilingual_v2 for the fuller German
+ * voice at about a second more per sentence. If the configured model is
+ * refused, the request is retried once on Flash, so a model problem costs
+ * quality for a sentence and never his voice.
  */
-const TTS_MODEL = process.env.JARVIS_TTS_MODEL ?? 'eleven_multilingual_v2'
+const TTS_MODEL = process.env.JARVIS_TTS_MODEL ?? 'eleven_flash_v2_5'
 const TTS_FALLBACK = 'eleven_flash_v2_5'
 let ttsFellBack = false
 

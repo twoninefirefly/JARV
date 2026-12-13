@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useStore, type StandCard } from '../store'
 
@@ -22,6 +23,28 @@ const top = (cards: StandCard[]) => Math.max(1, ...cards.map((c) => c.value ?? 0
 
 const fmt = (n: number) => new Intl.NumberFormat('de-DE').format(n)
 
+/**
+ * A looping clip behind the card, if one was dropped in public/clips/ under
+ * the card's id (yt-<handle>.mp4, gta.mp4, kdp.mp4). The clips are kept
+ * local — a missing file just leaves the plain card.
+ */
+function Clip({ id }: { id: string }) {
+  const [ok, setOk] = useState(true)
+  if (!ok) return null
+  return (
+    <video
+      className="stand-clip"
+      src={`/clips/${id}.mp4`}
+      autoPlay
+      muted
+      loop
+      playsInline
+      preload="auto"
+      onError={() => setOk(false)}
+    />
+  )
+}
+
 function Card({ c, i, share }: { c: StandCard; i: number; share: number | null }) {
   return (
     <motion.div
@@ -31,6 +54,7 @@ function Card({ c, i, share }: { c: StandCard; i: number; share: number | null }
       exit={{ opacity: 0, x: 24 }}
       transition={{ type: 'spring', stiffness: 260, damping: 28, delay: i * 0.06 }}
     >
+      <Clip id={c.id} />
       <div className="stand-head">
         <span className="stand-dot" />
         <span className="stand-name">{c.name}</span>

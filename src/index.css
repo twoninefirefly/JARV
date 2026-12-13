@@ -2413,3 +2413,21 @@ html[data-theme='light'] .stand-bar i { background: linear-gradient(90deg, #1f93
 /* Dark switch: holo, not glass. */
 html[data-theme='dark'] .theme-switch { border-radius: 4px; }
 html[data-theme='dark'] .theme-switch button, html[data-theme='dark'] .theme-knob { border-radius: 3px; }
+
+/* ── Project clips behind the status cards ── */
+.stand-card { position: relative; overflow: hidden; }
+.stand-card > :not(.stand-clip) { position: relative; z-index: 1; }
+.stand-clip {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  opacity: 0.55;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.35) 35%, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.35) 35%, #000 100%);
+}
+html[data-theme='light'] .stand-clip { opacity: 0.28; }
+html[data-theme='dark'] .stand-card::before { z-index: 2; }

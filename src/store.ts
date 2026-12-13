@@ -6,7 +6,10 @@ let currentTheme: Theme = THEME
 
 function savedTheme(): Theme {
   try {
-    const t = localStorage.getItem('gehirn.theme')
+    // Only a dark choice is honoured from before: the light look was a trial
+    // and is no longer the default, so a stored 'light' starts dark again.
+    // The switch still turns it on for the session.
+    const t = localStorage.getItem('gehirn.theme.v2')
     if (t === 'light' || t === 'dark') return t
   } catch {
     /* private window */
@@ -518,7 +521,7 @@ export const useStore = create<State>((set) => ({
   setTheme: (theme) => {
     applyTheme(theme)
     try {
-      localStorage.setItem('gehirn.theme', theme)
+      localStorage.setItem('gehirn.theme.v2', theme)
     } catch {
       /* private window: the switch still works, it just isn't remembered */
     }

@@ -138,7 +138,7 @@ export const INTRO_LINE =
 export type Theme = 'light' | 'dark'
 /** The look a first visit starts in. After that the switch in the top bar
  *  decides, and the choice is remembered in the browser. */
-export const THEME: Theme = str(import.meta.env.VITE_THEME) === 'dark' ? 'dark' : 'light'
+export const THEME: Theme = str(import.meta.env.VITE_THEME) === 'light' ? 'light' : 'dark'
 
 export const STAGE: 'bust' | 'sphere' =
   str(import.meta.env.VITE_STAGE) === 'bust' ? 'bust' : 'sphere'

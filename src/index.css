@@ -2021,3 +2021,201 @@ kbd {
   .deck { top: 8%; padding: 14px 16px; }
   .deck-stage { min-height: 220px; }
 }
+
+/* ===========================================================================
+   Light theme — "Porzellan"
+   Pearl page, frosted glass cards, graphite type. Everything above is the
+   dark reactor; this block only re-dresses it, so VITE_THEME=dark is the old
+   look untouched.
+   =========================================================================== */
+
+html[data-theme='light'] {
+  --bg: #f4f2ee;
+  --ink: #1f2a37;
+  --ink-soft: #5b6676;
+  --glass: rgba(255, 255, 255, 0.58);
+  --glass-line: rgba(255, 255, 255, 0.9);
+  --shadow: 0 10px 40px rgba(40, 56, 84, 0.1), 0 2px 8px rgba(40, 56, 84, 0.05);
+  color-scheme: light;
+  font-family: Inter, 'Helvetica Neue', system-ui, sans-serif;
+}
+
+html[data-theme='light'] body {
+  background:
+    radial-gradient(60% 55% at 50% 46%, rgba(255, 255, 255, 0.95), transparent 70%),
+    radial-gradient(70% 60% at 85% 10%, rgba(214, 228, 246, 0.7), transparent 70%),
+    radial-gradient(60% 60% at 10% 90%, rgba(240, 226, 210, 0.65), transparent 70%),
+    linear-gradient(160deg, #f8f6f2, #eef1f5);
+}
+html[data-theme='light'] #root { background: transparent; }
+
+/* No scanlines, no dark vignette — a soft floor shadow under the sphere. */
+html[data-theme='light'] body::after {
+  background: radial-gradient(14% 2.6% at 50% 76%, rgba(40, 56, 84, 0.16), transparent 100%);
+  z-index: 0;
+}
+
+html[data-theme='light'] .hud {
+  color: var(--ink);
+  text-transform: none;
+  letter-spacing: 0.02em;
+  font-size: 12px;
+}
+html[data-theme='light'] .corner { display: none; }
+
+html[data-theme='light'] .brand-mark {
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: 0.34em;
+}
+html[data-theme='light'] .status {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(16px);
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 10px;
+}
+html[data-theme='light'] .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+
+html[data-theme='light'] .tool-badge {
+  border: 1px solid var(--glass-line);
+  border-radius: 999px;
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+html[data-theme='light'] .tool-name { color: var(--ink); text-shadow: none; text-transform: uppercase; }
+html[data-theme='light'] .tool-kicker { border-right-color: rgba(31, 42, 55, 0.12); text-transform: uppercase; }
+
+/* The transcript sits on a glass strip so it reads over the sphere's shadow. */
+html[data-theme='light'] .log {
+  bottom: 118px;
+  padding: 14px 22px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--glass) 70%, transparent);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(18px);
+}
+html[data-theme='light'] .log:empty { display: none; }
+html[data-theme='light'] .log-who { color: var(--ink-soft); opacity: 0.8; }
+html[data-theme='light'] .log-user .log-text { color: var(--ink-soft); opacity: 1; }
+html[data-theme='light'] .log-jarvis .log-text { color: var(--ink); text-shadow: none; }
+
+html[data-theme='light'] .caption { color: var(--ink); opacity: 0.9; }
+html[data-theme='light'] .error { color: #c2413a; font-size: 12px; }
+html[data-theme='light'] .hud-bottom { color: var(--ink-soft); opacity: 0.75; letter-spacing: 0.06em; font-size: 11px; }
+html[data-theme='light'] kbd {
+  border: 1px solid rgba(31, 42, 55, 0.18);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.7);
+  padding: 1px 6px;
+}
+
+/* Presentation card, frosted. */
+html[data-theme='light'] .deck {
+  border: 1px solid var(--glass-line);
+  border-radius: 22px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%),
+    rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(22px);
+  box-shadow: 0 20px 60px rgba(40, 56, 84, 0.14);
+  color: var(--ink);
+}
+html[data-theme='light'] .deck-bar-track { background: rgba(31, 42, 55, 0.07); }
+html[data-theme='light'] .deck-mini { background: rgba(255, 255, 255, 0.6); }
+html[data-theme='light'] .deck-steps .st-done .deck-step-dot { border-color: #16947a; color: #16947a; }
+html[data-theme='light'] .deck-steps .st-blocked .deck-step-dot { border-color: #c2413a; color: #c2413a; }
+html[data-theme='light'] .deck-progress button.on { box-shadow: none; }
+
+/* ------------------------------------------------- status column (light) */
+
+.stand {
+  position: absolute;
+  top: 50%;
+  right: 40px;
+  translate: 0 -50%;
+  width: 268px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: none;
+  color: var(--ink);
+}
+.stand-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0 4px 2px;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.stand-time { font-family: 'JetBrains Mono', monospace; letter-spacing: 0.04em; }
+.stand-card {
+  padding: 14px 16px 13px;
+  border-radius: 18px;
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(18px) saturate(1.2);
+}
+.stand-head { display: flex; align-items: center; gap: 8px; }
+.stand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #16947a;
+  box-shadow: 0 0 0 3px rgba(22, 148, 122, 0.16);
+}
+.stand-warn .stand-dot { background: #d08a1c; box-shadow: 0 0 0 3px rgba(208, 138, 28, 0.18); }
+.stand-idle .stand-dot { background: #a7b1bf; box-shadow: 0 0 0 3px rgba(167, 177, 191, 0.2); }
+.stand-name { font-weight: 600; font-size: 13px; }
+.stand-note { margin-left: auto; font-size: 10px; color: var(--ink-soft); white-space: nowrap; }
+.stand-figure { display: flex; align-items: baseline; gap: 6px; margin-top: 8px; }
+.stand-value {
+  font-size: 30px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  background: linear-gradient(120deg, #1f93bd, #6b5bd6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.stand-unit { font-size: 12px; color: var(--ink-soft); }
+.stand-sub { margin-top: 6px; font-size: 12px; line-height: 1.4; color: var(--ink-soft); }
+
+@media (max-width: 1100px) {
+  .stand { width: 220px; right: 20px; }
+  .stand-value { font-size: 24px; }
+}
+@media (max-width: 820px) {
+  .stand { display: none; }
+}
+
+/* Start screen, light. */
+html[data-theme='light'] .ignition { color: #2f7fe0; font-family: Inter, system-ui, sans-serif; }
+html[data-theme='light'] .ignition-corner { display: none; }
+html[data-theme='light'] .ignition-name { color: var(--ink); font-weight: 600; letter-spacing: 0.34em; }
+html[data-theme='light'] .ignition-state { color: var(--ink-soft); }
+html[data-theme='light'] .ignition-ring {
+  border: 1px solid rgba(47, 127, 224, 0.18);
+  border-top-color: rgba(107, 91, 214, 0.8);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.35) 70%);
+  box-shadow: 0 18px 50px rgba(40, 56, 84, 0.12), inset 0 0 30px rgba(214, 228, 246, 0.8);
+}
+html[data-theme='light'] .ignition-word { color: var(--ink); }
+html[data-theme='light'] .ignition-sub { color: var(--ink-soft); }
+html[data-theme='light'] .ignition:hover .ignition-word { color: #6b5bd6; text-shadow: none; }
+html[data-theme='light'] .ignition {
+  background: radial-gradient(60% 55% at 50% 46%, #fff, transparent 70%), linear-gradient(160deg, #f8f6f2, #eef1f5);
+}

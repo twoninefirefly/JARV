@@ -1,5 +1,5 @@
 import type { AskHandlers } from './anthropic'
-import type { Blade, Deck, Panel } from '../store'
+import type { Blade, Deck, Panel, Stand } from '../store'
 import { BRIDGE_WS_URL } from '../config'
 
 /**
@@ -27,6 +27,7 @@ type Frame = {
   panel?: Panel
   blade?: Blade
   deck?: Deck
+  stand?: Stand
   op?: string
   args?: unknown
   id?: string
@@ -100,6 +101,12 @@ let onDeck: ((deck: Deck) => void) | null = null
 /** A presentation — pushed before he starts talking it through. */
 export function watchDeck(fn: (deck: Deck) => void) {
   onDeck = fn
+}
+
+let onStand: ((stand: Stand) => void) | null = null
+/** The hourly status check, for the status column. */
+export function watchStand(fn: (stand: Stand) => void) {
+  onStand = fn
 }
 
 let onUi: ((op: string, args: any) => void) | null = null
@@ -190,6 +197,8 @@ function dispatch(ws: WebSocket) {
       onBlade?.(msg.blade)
     } else if (msg.type === 'deck' && msg.deck) {
       onDeck?.(msg.deck)
+    } else if (msg.type === 'stand' && msg.stand) {
+      onStand?.(msg.stand)
     } else if (msg.type === 'capture' && msg.id) {
       const id = msg.id
       const reply = (payload: Record<string, unknown>) => {

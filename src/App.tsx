@@ -25,6 +25,7 @@ import {
   watchPanels,
   watchBlades,
   watchDeck,
+  watchStand,
   watchCapture,
   watchUi,
   watchConnection,
@@ -537,6 +538,7 @@ export default function App() {
     watchPanels((panel) => store.getState().pushPanel(panel))
     watchBlades((blade) => store.getState().pushBlade(blade))
     watchDeck((deck) => store.getState().showDeck(deck))
+    watchStand((stand) => store.getState().setStand(stand))
 
     /**
      * JARVIS asking to see something.

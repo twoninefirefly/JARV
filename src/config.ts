@@ -129,6 +129,14 @@ export const INTRO_LINE =
  *              shoulders, with the reactor as the glowing core in its face.
  *              Kept, and one setting away: VITE_STAGE=bust.
  */
+/**
+ * The look. 'light' — the default since the porcelain redesign: pearl
+ * background, frosted cards, a neural network in a glass sphere and the live
+ * status column. 'dark' brings back the original reactor on black:
+ * VITE_THEME=dark.
+ */
+export const THEME: 'light' | 'dark' = str(import.meta.env.VITE_THEME) === 'dark' ? 'dark' : 'light'
+
 export const STAGE: 'bust' | 'sphere' =
   str(import.meta.env.VITE_STAGE) === 'bust' ? 'bust' : 'sphere'
 

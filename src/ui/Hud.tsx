@@ -4,6 +4,8 @@ import { useStore, accentFor, type Phase } from '../store'
 import { Suggestions } from './Suggestions'
 import { BladeSweep, Blades } from './Blades'
 import { Presentation } from './Presentation'
+import { StatusColumn } from './StatusColumn'
+import { THEME } from '../config'
 import { Effects } from './Effects'
 import { Pointer } from './Pointer'
 import { GestureGuide } from './GestureGuide'
@@ -206,14 +208,16 @@ export function Hud() {
         </div>
       </header>
 
+      {THEME === 'light' && <StatusColumn />}
+
       {/* Right rail: live telemetry, mostly for flavour */}
-      <aside className="rail rail-right">
+      {THEME === 'dark' && <aside className="rail rail-right">
         <div className="rail-title">SIGNAL</div>
         <div className="meter">
           <div className="meter-fill" style={{ height: `${level * 100}%` }} />
         </div>
         <div className="rail-item mono">{(level * 100).toFixed(0).padStart(3, '0')}%</div>
-      </aside>
+      </aside>}
 
       <AnimatePresence>
         {activeTool && ui.chrome.toolBadge && (

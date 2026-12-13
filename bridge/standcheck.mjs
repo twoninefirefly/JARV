@@ -202,6 +202,84 @@ export function kdpLines(file = fileInfo(KDP_FILE)) {
   return [`- KDP (Datei der Automation, geändert ${when(file.mtime)}):`, ...body]
 }
 
+/**
+ * The same check, as data for the face's status column: one card per
+ * project with a headline number, a sub-line and a state. Sent to every
+ * connected face when a check finishes, and to a face as soon as it connects.
+ * Nothing in it that the register does not already say — no IDs, no links.
+ */
+let latest = null
+const listeners = new Set()
+
+export function onStand(fn) {
+  listeners.add(fn)
+  if (latest) fn(latest)
+  return () => listeners.delete(fn)
+}
+
+function publish(snapshot) {
+  latest = snapshot
+  for (const fn of listeners) {
+    try {
+      fn(snapshot)
+    } catch {
+      /* one broken face must not stop the others */
+    }
+  }
+}
+
+/** Posts in the GTA log, and the state of the most recent one. */
+export function gtaCard() {
+  const posts = fileInfo(join(GTA_DIR, 'upload', 'post-log.tsv'))
+  const queue = fileInfo(join(GTA_DIR, 'upload', 'warteschlange.tsv'))
+  const log = fileInfo(join(GTA_DIR, 'tageslauf-log.md'))
+  let count = null
+  let lastState = ''
+  if (posts) {
+    const lines = posts.text.split('\n').filter((l) => l.trim())
+    const head = (lines[0] ?? '').split('\t').map((h) => h.trim().toUpperCase())
+    const iStatus = head.indexOf('STATUS')
+    const data = lines.slice(1)
+    count = data.length
+    const last = data[data.length - 1]?.split('\t')
+    if (last && iStatus >= 0) lastState = String(last[iStatus] ?? '').trim()
+  }
+  const failed = /fehl|error|abgebrochen/i.test(lastState)
+  return {
+    id: 'gta',
+    name: 'GTA-Clips',
+    value: count,
+    unit: 'Posts',
+    sub: [
+      queue ? `${rows(queue.text).length} in der Warteschlange` : null,
+      lastState ? `zuletzt: ${lastState.slice(0, 40)}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    note: log ? `Tageslauf ${when(log.mtime)}` : 'kein Tageslauf-Log',
+    state: !posts ? 'idle' : failed ? 'warn' : 'ok',
+  }
+}
+
+export function kdpCard(file = fileInfo(KDP_FILE)) {
+  if (!file) {
+    return { id: 'kdp', name: 'KDP', value: null, unit: '', sub: 'noch keine Stand-Datei', note: 'kommt mit dem Tagesbuch um 20:10', state: 'idle' }
+  }
+  const first = file.text
+    .split('\n')
+    .map((l) => l.trim().replace(/^[-*#\s]+/, ''))
+    .filter(Boolean)
+  return {
+    id: 'kdp',
+    name: 'KDP',
+    value: null,
+    unit: '',
+    sub: (first[0] ?? '').slice(0, 90),
+    note: `Stand ${when(file.mtime)}`,
+    state: /fehl|problem|blockiert|abgelehnt/i.test(file.text) ? 'warn' : 'ok',
+  }
+}
+
 /** Last numbers seen per channel, to tell a change from an hour of nothing. */
 const previous = new Map()
 
@@ -209,6 +287,7 @@ export async function runStandCheck() {
   const now = new Date()
   const lines = [`- Geprüft: ${when(now)} (läuft stündlich, solange GEHIRN offen ist)`]
   const changes = []
+  const cards = []
 
   for (const ch of CHANNELS) {
     try {
@@ -224,12 +303,24 @@ export async function runStandCheck() {
         if (parts.length) changes.push({ section: ch.section, text: parts.join(', ') })
       }
       if (c.videos !== null) previous.set(ch.handle, c)
+      cards.push({
+        id: `yt-${ch.handle}`,
+        name: ch.section,
+        value: c.videos,
+        unit: 'Videos',
+        sub: c.subscribers === null ? 'Abos nicht angezeigt' : `${c.subscribers} Abos`,
+        note: 'YouTube',
+        state: c.videos === null ? 'warn' : 'ok',
+      })
     } catch (err) {
       lines.push(`- YouTube @${ch.handle}: nicht erreichbar (${err.message})`)
+      cards.push({ id: `yt-${ch.handle}`, name: ch.section, value: null, unit: '', sub: 'nicht erreichbar', note: 'YouTube', state: 'warn' })
     }
   }
 
   lines.push(...gtaLines())
+  cards.push(gtaCard(), kdpCard())
+  publish({ checked: now.toISOString(), cards })
   lines.push(...(kdpLines() ?? ['- KDP: noch keine Stand-Datei (~/Claude/kdp-stand.md), die schreibt die Automation „KDP Tagesbuch“']))
 
   let text = readRegisterText() ?? '# Projekt-Register\n'

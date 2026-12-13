@@ -1,0 +1,78 @@
+import { AnimatePresence, motion } from 'framer-motion'
+import { useStore, type StandCard } from '../store'
+
+/**
+ * The right-hand column of the light theme: one frosted card per project,
+ * straight from the bridge's hourly status check — the same numbers GEHIRN
+ * answers from, so what is on screen and what he says never disagree.
+ *
+ * Steps aside while a presentation is up: two stacks of cards on one side
+ * of the screen is one too many.
+ */
+
+const time = (iso: string) => {
+  try {
+    return new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
+  } catch {
+    return ''
+  }
+}
+
+const fmt = (n: number) => new Intl.NumberFormat('de-DE').format(n)
+
+function Card({ c, i }: { c: StandCard; i: number }) {
+  return (
+    <motion.div
+      className={`stand-card stand-${c.state}`}
+      initial={{ opacity: 0, x: 24 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: 24 }}
+      transition={{ type: 'spring', stiffness: 260, damping: 28, delay: i * 0.06 }}
+    >
+      <div className="stand-head">
+        <span className="stand-dot" />
+        <span className="stand-name">{c.name}</span>
+        <span className="stand-note">{c.note}</span>
+      </div>
+      {c.value !== null && (
+        <div className="stand-figure">
+          <span className="stand-value">{fmt(c.value)}</span>
+          <span className="stand-unit">{c.unit}</span>
+        </div>
+      )}
+      {c.sub && <div className="stand-sub">{c.sub}</div>}
+    </motion.div>
+  )
+}
+
+export function StatusColumn() {
+  const stand = useStore((s) => s.stand)
+  const deck = useStore((s) => s.deck)
+  const phase = useStore((s) => s.phase)
+  const show = !deck && phase !== 'offline' && phase !== 'boot'
+
+  return (
+    <AnimatePresence>
+      {show && (
+        <motion.aside
+          className="stand"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+        >
+          <div className="stand-title">
+            <span>Aktueller Stand</span>
+            {stand && <span className="stand-time">{time(stand.checked)}</span>}
+          </div>
+          {stand ? (
+            stand.cards.map((c, i) => <Card key={c.id} c={c} i={i} />)
+          ) : (
+            <div className="stand-card stand-idle">
+              <div className="stand-sub">Wird geprüft …</div>
+            </div>
+          )}
+        </motion.aside>
+      )}
+    </AnimatePresence>
+  )
+}

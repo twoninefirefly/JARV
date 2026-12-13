@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { STAGE } from './config'
+import { STAGE, THEME } from './config'
 
 export type Phase =
   | 'offline'   // waiting for the click that unlocks audio
@@ -76,6 +76,18 @@ export type Slide = {
   big?: string
   items?: SlideItem[]
 }
+/** One project in the status column, from the bridge's hourly check. */
+export type StandCard = {
+  id: string
+  name: string
+  value: number | null
+  unit: string
+  sub: string
+  note: string
+  state: 'ok' | 'warn' | 'idle'
+}
+export type Stand = { checked: string; cards: StandCard[] }
+
 export type Deck = {
   id: string
   title: string
@@ -287,6 +299,9 @@ type State = {
   ui: UiState
   /** The presentation on screen, or null. */
   deck: Deck | null
+  /** The latest hourly status check, for the status column. */
+  stand: Stand | null
+  setStand: (s: Stand) => void
   /** Which slide of it is showing. */
   deckStep: number
 
@@ -472,13 +487,27 @@ export const useStore = create<State>((set) => ({
         : cleared
     }),
   showDeck: (deck) => set({ deck, deckStep: 0 }),
+  stand: null,
+  setStand: (stand) => set({ stand }),
   setDeckStep: (n) =>
     set((s) => (s.deck ? { deckStep: Math.max(0, Math.min(s.deck.slides.length - 1, n)) } : {})),
   closeDeck: () => set({ deck: null, deckStep: 0 }),
 }))
 
 /** Colour identity per phase — shared by the 3D scene and the 2D HUD. */
-export const phaseColor: Record<Phase, string> = {
+/** The same states in colours that read on the light theme's pearl page. */
+const lightPhaseColor: Record<Phase, string> = {
+  offline: '#8a9bb0',
+  boot: '#3b82c4',
+  dormant: '#5a7fa8',
+  waking: '#2f7fe0',
+  listening: '#1f93bd',
+  thinking: '#c4861c',
+  tooling: '#6b5bd6',
+  speaking: '#16947a',
+}
+
+const darkPhaseColor: Record<Phase, string> = {
   offline: '#0d4a4a',
   boot: '#17b3b3',
   dormant: '#12908f',
@@ -488,6 +517,8 @@ export const phaseColor: Record<Phase, string> = {
   tooling: '#a97bff',
   speaking: '#3ef2a8',
 }
+
+export const phaseColor: Record<Phase, string> = THEME === 'light' ? lightPhaseColor : darkPhaseColor
 
 /**
  * What colour is the interface right now.

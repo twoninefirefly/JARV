@@ -17,7 +17,8 @@ import { Veins } from './Veins'
 import { Halo } from './Halo'
 import { Terrain } from './Terrain'
 import { useStore, phaseColor, accentFor, type Phase } from '../store'
-import { STAGE } from '../config'
+import { STAGE, THEME } from '../config'
+import { Neural } from './Neural'
 import { CAMERA_Z, CORE_FIT, FOV, LOOK_Y } from './layout'
 import { HIST, HIST_STEP } from './voice'
 
@@ -266,6 +267,7 @@ function Rig() {
   // crossing in front of a complete circle do not read as depth — they read as
   // scratches on the lens, and as broken circles in a design whose whole
   // subject is one unbroken one.
+  if (THEME === 'light') return <Neural drive={drive} />
   if (STAGE === 'sphere') {
     return (
       <>
@@ -319,6 +321,7 @@ export function Scene() {
         add a <ToneMapping mode={ToneMappingMode.ACES_FILMIC} /> effect at the
         end of this chain rather than touching the renderer.
       */}
+      {THEME === 'dark' && (
       <EffectComposer multisampling={0}>
         {/* Bloom is what turns additive lines into "hologram". */}
         <Bloom
@@ -338,6 +341,7 @@ export function Scene() {
         <Noise opacity={0.035} blendFunction={BlendFunction.OVERLAY} />
         <Vignette eskil={false} offset={0.22} darkness={0.95} />
       </EffectComposer>
+      )}
     </Canvas>
   )
 }

@@ -29,7 +29,7 @@ import { openRemote, proxyError, vetTarget, PROXY_UA } from './net.mjs'
 import { probeUrl, renderPage } from './page.mjs'
 import { handleBuero } from './buero.mjs'
 import { MEMORY_FILE, memoryPromptBlock, memoryServer } from './memory.mjs'
-import { startStandCheck } from './standcheck.mjs'
+import { startStandCheck, onStand } from './standcheck.mjs'
 
 const PORT = Number(process.env.JARVIS_BRIDGE_PORT ?? 8787)
 
@@ -1215,6 +1215,10 @@ wss.on('connection', (socket, req) => {
   let answering = null
   const sendTurn = (msg) => send({ ...msg, ask: answering })
 
+  // The status column on the face: the latest hourly check now, every new
+  // one as it lands.
+  const offStand = onStand((stand) => send({ type: 'stand', stand }))
+
   /**
    * Asking the browser for something and waiting for the answer.
    *
@@ -1591,6 +1595,7 @@ wss.on('connection', (socket, req) => {
   socket.on('close', () => {
     console.log('[jarvis] client disconnected')
     faces--
+    offStand()
     closed = true
     deliver?.(null)
     session.close?.()

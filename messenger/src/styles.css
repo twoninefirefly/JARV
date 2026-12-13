@@ -1083,7 +1083,7 @@ html[data-backdrop='schlicht'] .chat::before {
 }
 html[data-backdrop='schlicht'] .auth.locked::before { position: fixed; }
 .auth.locked > * { position: relative; z-index: 1; }
-html[data-backdrop='schlicht'] .chat::before { inset: -16px; opacity: 0.8; filter: var(--pattern-tint) blur(3.5px); }
+html[data-backdrop='schlicht'] .chat::before { inset: -28px; opacity: 0.85; filter: var(--pattern-tint) blur(8px); }
 .chat { overflow: hidden; }
 .chat > .messages, .chat > .composer, .chat > .outbox { position: relative; z-index: 1; }
 html[data-theme='creme'][data-backdrop='schlicht'] .pane-list::before,

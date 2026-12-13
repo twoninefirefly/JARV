@@ -17,7 +17,7 @@ import { Veins } from './Veins'
 import { Halo } from './Halo'
 import { Terrain } from './Terrain'
 import { useStore, phaseColor, accentFor, type Phase } from '../store'
-import { STAGE, THEME } from '../config'
+import { STAGE } from '../config'
 import { Neural } from './Neural'
 import { CAMERA_Z, CORE_FIT, FOV, LOOK_Y } from './layout'
 import { HIST, HIST_STEP } from './voice'
@@ -156,6 +156,7 @@ function aim(tint: Tint, css: string): THREE.Color {
 const STYLE_INDEX = { ring: 0, sphere: 1, wire: 2 } as const
 
 function Rig() {
+  const theme = useStore((s) => s.theme)
   const drive = useMemo<Drive>(
     () => ({
       color: new THREE.Color(phaseColor.offline),
@@ -267,7 +268,7 @@ function Rig() {
   // crossing in front of a complete circle do not read as depth — they read as
   // scratches on the lens, and as broken circles in a design whose whole
   // subject is one unbroken one.
-  if (THEME === 'light') return <Neural drive={drive} />
+  if (theme === 'light') return <Neural drive={drive} />
   if (STAGE === 'sphere') {
     return (
       <>
@@ -297,6 +298,7 @@ export function Scene() {
   // during the ignition screen, which is what compiles its shaders ahead of
   // time, so resuming never has to compile anything at the reveal.
   const hidden = useStore((s) => s.stageHidden)
+  const theme = useStore((s) => s.theme)
   return (
     <Canvas
       className="scene"
@@ -321,7 +323,7 @@ export function Scene() {
         add a <ToneMapping mode={ToneMappingMode.ACES_FILMIC} /> effect at the
         end of this chain rather than touching the renderer.
       */}
-      {THEME === 'dark' && (
+      {theme === 'dark' && (
       <EffectComposer multisampling={0}>
         {/* Bloom is what turns additive lines into "hologram". */}
         <Bloom

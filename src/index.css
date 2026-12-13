@@ -2219,3 +2219,67 @@ html[data-theme='light'] .ignition:hover .ignition-word { color: #6b5bd6; text-s
 html[data-theme='light'] .ignition {
   background: radial-gradient(60% 55% at 50% 46%, #fff, transparent 70%), linear-gradient(160deg, #f8f6f2, #eef1f5);
 }
+
+/* ------------------------------------------------------------ theme switch */
+
+.theme-switch {
+  order: 2;
+  margin-left: 12px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  pointer-events: auto;
+  background: rgba(2, 14, 18, 0.55);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  backdrop-filter: blur(12px);
+}
+.theme-switch button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+.theme-switch button:hover { opacity: 0.9; }
+.theme-switch button.on { opacity: 1; }
+.theme-switch svg {
+  position: relative;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.theme-switch button:first-child svg circle { fill: currentColor; stroke: none; }
+.theme-switch button:last-child svg path { fill: currentColor; stroke: none; }
+.theme-label { position: relative; }
+.theme-knob {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+html[data-theme='light'] .theme-switch {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 6px 24px rgba(40, 56, 84, 0.1), inset 0 0 0 0.5px rgba(31, 42, 55, 0.06);
+  backdrop-filter: blur(20px) saturate(1.4);
+  color: var(--ink);
+}
+html[data-theme='light'] .theme-knob {
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(40, 56, 84, 0.14), 0 0 0 0.5px rgba(31, 42, 55, 0.08);
+}

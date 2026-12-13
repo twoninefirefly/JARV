@@ -5,7 +5,7 @@ import { Suggestions } from './Suggestions'
 import { BladeSweep, Blades } from './Blades'
 import { Presentation } from './Presentation'
 import { StatusColumn } from './StatusColumn'
-import { THEME } from '../config'
+import { ThemeSwitch } from './ThemeSwitch'
 import { Effects } from './Effects'
 import { Pointer } from './Pointer'
 import { GestureGuide } from './GestureGuide'
@@ -165,6 +165,7 @@ export function Hud() {
   // accentFor folds JARVIS's overrides in over the phase colour, so one
   // variable on the root carries a theme change into every .hud-* rule without
   // a single component knowing a theme exists.
+  const theme = useStore((s) => s.theme)
   const colour = accentFor(phase, ui)
 
   useEffect(() => {
@@ -196,6 +197,8 @@ export function Hud() {
           </div>
         )}
 
+        <ThemeSwitch />
+
         <div className="status">
           <span className="dot" />
           <span className="status-text">
@@ -208,10 +211,10 @@ export function Hud() {
         </div>
       </header>
 
-      {THEME === 'light' && <StatusColumn />}
+      {theme === 'light' && <StatusColumn />}
 
       {/* Right rail: live telemetry, mostly for flavour */}
-      {THEME === 'dark' && <aside className="rail rail-right">
+      {theme === 'dark' && <aside className="rail rail-right">
         <div className="rail-title">SIGNAL</div>
         <div className="meter">
           <div className="meter-fill" style={{ height: `${level * 100}%` }} />

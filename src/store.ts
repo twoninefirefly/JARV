@@ -1,5 +1,24 @@
 import { create } from 'zustand'
-import { STAGE, THEME } from './config'
+import { STAGE, THEME, type Theme } from './config'
+
+/** The theme in force, read without subscribing (phaseColor follows it). */
+let currentTheme: Theme = THEME
+
+function savedTheme(): Theme {
+  try {
+    const t = localStorage.getItem('gehirn.theme')
+    if (t === 'light' || t === 'dark') return t
+  } catch {
+    /* private window */
+  }
+  return THEME
+}
+
+/** Puts the theme on the page; the CSS hangs off data-theme. */
+function applyTheme(t: Theme) {
+  currentTheme = t
+  document.documentElement.dataset.theme = t
+}
 
 export type Phase =
   | 'offline'   // waiting for the click that unlocks audio
@@ -301,6 +320,8 @@ type State = {
   deck: Deck | null
   /** The latest hourly status check, for the status column. */
   stand: Stand | null
+  theme: Theme
+  setTheme: (t: Theme) => void
   setStand: (s: Stand) => void
   /** Which slide of it is showing. */
   deckStep: number
@@ -489,6 +510,20 @@ export const useStore = create<State>((set) => ({
   showDeck: (deck) => set({ deck, deckStep: 0 }),
   stand: null,
   setStand: (stand) => set({ stand }),
+  theme: (() => {
+    const t = savedTheme()
+    applyTheme(t)
+    return t
+  })(),
+  setTheme: (theme) => {
+    applyTheme(theme)
+    try {
+      localStorage.setItem('gehirn.theme', theme)
+    } catch {
+      /* private window: the switch still works, it just isn't remembered */
+    }
+    set({ theme })
+  },
   setDeckStep: (n) =>
     set((s) => (s.deck ? { deckStep: Math.max(0, Math.min(s.deck.slides.length - 1, n)) } : {})),
   closeDeck: () => set({ deck: null, deckStep: 0 }),
@@ -518,7 +553,11 @@ const darkPhaseColor: Record<Phase, string> = {
   speaking: '#3ef2a8',
 }
 
-export const phaseColor: Record<Phase, string> = THEME === 'light' ? lightPhaseColor : darkPhaseColor
+/** Follows the theme switch: reads from whichever map is in force. */
+export const phaseColor: Record<Phase, string> = new Proxy({} as Record<Phase, string>, {
+  get: (_t, key) => (currentTheme === 'light' ? lightPhaseColor : darkPhaseColor)[key as Phase],
+})
+
 
 /**
  * What colour is the interface right now.

@@ -135,7 +135,10 @@ export const INTRO_LINE =
  * status column. 'dark' brings back the original reactor on black:
  * VITE_THEME=dark.
  */
-export const THEME: 'light' | 'dark' = str(import.meta.env.VITE_THEME) === 'dark' ? 'dark' : 'light'
+export type Theme = 'light' | 'dark'
+/** The look a first visit starts in. After that the switch in the top bar
+ *  decides, and the choice is remembered in the browser. */
+export const THEME: Theme = str(import.meta.env.VITE_THEME) === 'dark' ? 'dark' : 'light'
 
 export const STAGE: 'bust' | 'sphere' =
   str(import.meta.env.VITE_STAGE) === 'bust' ? 'bust' : 'sphere'

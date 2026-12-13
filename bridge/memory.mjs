@@ -27,7 +27,7 @@ export const MEMORY_FILE =
 /** Enough for a long register; a runaway file must not swallow every turn. */
 const MAX_CHARS = 24000
 
-function readRegister() {
+export function readRegisterText() {
   try {
     return readFileSync(MEMORY_FILE, 'utf8')
   } catch {
@@ -37,7 +37,7 @@ function readRegister() {
 
 /** The register as a system-prompt section, read fresh for each conversation. */
 export function memoryPromptBlock() {
-  const text = readRegister()
+  const text = readRegisterText()
   if (text === null) {
     return (
       '\n\nMEMORY. There is no project register yet (' +
@@ -114,7 +114,33 @@ export function insertNote(text, section, line) {
   return lines.join('\n')
 }
 
-function writeRegister(next) {
+/**
+ * Replace the body of the "## heading" section with `body`, or create the
+ * section before the first "## " heading (near the top, where it is seen).
+ * Used for content that is rewritten wholesale, like the hourly status.
+ */
+export function replaceSection(text, heading, body) {
+  const lines = text.split('\n')
+  const start = lines.findIndex((l) => /^##\s/.test(l) && l.includes(heading))
+  if (start === -1) {
+    const first = lines.findIndex((l) => /^##\s/.test(l))
+    const block = [`## ${heading}`, body, '']
+    if (first === -1) return `${text.replace(/\s*$/, '')}\n\n${block.join('\n')}`
+    lines.splice(first, 0, ...block)
+    return lines.join('\n')
+  }
+  let end = lines.length
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^#{1,2}\s/.test(lines[i])) {
+      end = i
+      break
+    }
+  }
+  lines.splice(start + 1, end - start - 1, body, '')
+  return lines.join('\n')
+}
+
+export function writeRegisterText(next) {
   mkdirSync(dirname(MEMORY_FILE), { recursive: true })
   // One step back is always available, and a crash mid-write can never leave
   // half a register: write beside it, then swap.
@@ -141,7 +167,7 @@ export function memoryServer() {
         'Read the whole project register as it is now on disk — use it when ' +
           'something may have changed since the conversation started.',
         {},
-        async () => ok(readRegister() ?? 'Das Register existiert noch nicht.'),
+        async () => ok(readRegisterText() ?? 'Das Register existiert noch nicht.'),
       ),
       tool(
         'memory_note',
@@ -156,8 +182,8 @@ export function memoryServer() {
         async ({ section, text }) => {
           const clean = text.replace(/\s*\n\s*/g, ' ').trim()
           const line = `- ${today()}: ${clean}`
-          const next = insertNote(readRegister() ?? '# Projekt-Register\n', section, line)
-          writeRegister(next)
+          const next = insertNote(readRegisterText() ?? '# Projekt-Register\n', section, line)
+          writeRegisterText(next)
           return ok(`Eingetragen unter „${section}": ${line}`)
         },
       ),

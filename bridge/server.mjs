@@ -29,6 +29,7 @@ import { openRemote, proxyError, vetTarget, PROXY_UA } from './net.mjs'
 import { probeUrl, renderPage } from './page.mjs'
 import { handleBuero } from './buero.mjs'
 import { MEMORY_FILE, memoryPromptBlock, memoryServer } from './memory.mjs'
+import { startStandCheck } from './standcheck.mjs'
 
 const PORT = Number(process.env.JARVIS_BRIDGE_PORT ?? 8787)
 
@@ -1140,6 +1141,11 @@ const RESULT_FAILURES = {
   default: 'The turn ended without an answer.',
 }
 
+// How many faces are open. The hourly status check runs only while there is
+// at least one: nobody looking, nothing runs.
+let faces = 0
+const checkStand = startStandCheck(() => faces > 0)
+
 wss.on('connection', (socket, req) => {
   // The agent office has its own socket and its own, much narrower agents.
   if ((req.url ?? '/').split('?')[0] === '/buero') {
@@ -1147,6 +1153,8 @@ wss.on('connection', (socket, req) => {
   }
 
   console.log('[jarvis] client connected')
+  faces++
+  void checkStand?.()
 
   // Answer the HUD straight away rather than making it wait for the agent's
   // first turn. Refined later by the real init message.
@@ -1566,6 +1574,7 @@ wss.on('connection', (socket, req) => {
 
   socket.on('close', () => {
     console.log('[jarvis] client disconnected')
+    faces--
     closed = true
     deliver?.(null)
     session.close?.()

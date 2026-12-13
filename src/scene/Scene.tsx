@@ -19,6 +19,7 @@ import { Terrain } from './Terrain'
 import { useStore, phaseColor, accentFor, type Phase } from '../store'
 import { STAGE } from '../config'
 import { Neural } from './Neural'
+import { HoloNet } from './HoloNet'
 import { CAMERA_Z, CORE_FIT, FOV, LOOK_Y } from './layout'
 import { HIST, HIST_STEP } from './voice'
 
@@ -272,7 +273,7 @@ function Rig() {
   if (STAGE === 'sphere') {
     return (
       <>
-        <Core drive={drive} fit={CORE_FIT} />
+        <HoloNet drive={drive} fit={CORE_FIT} />
         <Particles drive={drive} />
         <Orbits />
       </>

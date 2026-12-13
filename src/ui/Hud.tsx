@@ -6,6 +6,8 @@ import { BladeSweep, Blades } from './Blades'
 import { Presentation } from './Presentation'
 import { StatusColumn } from './StatusColumn'
 import { ThemeSwitch } from './ThemeSwitch'
+import { HoloRings } from './HoloRings'
+import { STAGE } from '../config'
 import { Effects } from './Effects'
 import { Pointer } from './Pointer'
 import { GestureGuide } from './GestureGuide'
@@ -155,7 +157,6 @@ export function Hud() {
   const turns = useStore((s) => s.turns)
   const activeTool = useStore((s) => s.activeTool)
   const error = useStore((s) => s.error)
-  const level = useStore((s) => s.level)
   const voice = useStore((s) => s.voice)
   const bootNote = useStore((s) => s.bootNote)
   const gestures = useStore((s) => s.gestures)
@@ -185,6 +186,8 @@ export function Hud() {
           behind the transcript and the panels without a z-index war. */}
       <BladeSweep />
 
+      {theme === 'dark' && STAGE === 'sphere' && <HoloRings />}
+
       <Corner at="tl" />
       <Corner at="tr" />
       <Corner at="bl" />
@@ -211,16 +214,8 @@ export function Hud() {
         </div>
       </header>
 
-      {theme === 'light' && <StatusColumn />}
+      <StatusColumn />
 
-      {/* Right rail: live telemetry, mostly for flavour */}
-      {theme === 'dark' && <aside className="rail rail-right">
-        <div className="rail-title">SIGNAL</div>
-        <div className="meter">
-          <div className="meter-fill" style={{ height: `${level * 100}%` }} />
-        </div>
-        <div className="rail-item mono">{(level * 100).toFixed(0).padStart(3, '0')}%</div>
-      </aside>}
 
       <AnimatePresence>
         {activeTool && ui.chrome.toolBadge && (

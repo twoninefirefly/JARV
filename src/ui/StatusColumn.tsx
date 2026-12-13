@@ -18,9 +18,11 @@ const time = (iso: string) => {
   }
 }
 
+const top = (cards: StandCard[]) => Math.max(1, ...cards.map((c) => c.value ?? 0))
+
 const fmt = (n: number) => new Intl.NumberFormat('de-DE').format(n)
 
-function Card({ c, i }: { c: StandCard; i: number }) {
+function Card({ c, i, share }: { c: StandCard; i: number; share: number | null }) {
   return (
     <motion.div
       className={`stand-card stand-${c.state}`}
@@ -38,6 +40,11 @@ function Card({ c, i }: { c: StandCard; i: number }) {
         <div className="stand-figure">
           <span className="stand-value">{fmt(c.value)}</span>
           <span className="stand-unit">{c.unit}</span>
+        </div>
+      )}
+      {share !== null && (
+        <div className="stand-bar">
+          <i style={{ width: `${Math.max(4, share * 100)}%` }} />
         </div>
       )}
       {c.sub && <div className="stand-sub">{c.sub}</div>}
@@ -65,7 +72,11 @@ export function StatusColumn() {
             {stand && <span className="stand-time">{time(stand.checked)}</span>}
           </div>
           {stand ? (
-            stand.cards.map((c, i) => <Card key={c.id} c={c} i={i} />)
+            stand.cards.map((c, i) => (
+              // The bar compares like with like: each number against the
+              // largest one in the column, so the busiest project reads at a glance.
+              <Card key={c.id} c={c} i={i} share={c.value === null ? null : c.value / top(stand.cards)} />
+            ))
           ) : (
             <div className="stand-card stand-idle">
               <div className="stand-sub">Wird geprüft …</div>

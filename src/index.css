@@ -2283,3 +2283,133 @@ html[data-theme='light'] .theme-knob {
   background: #fff;
   box-shadow: 0 2px 8px rgba(40, 56, 84, 0.14), 0 0 0 0.5px rgba(31, 42, 55, 0.08);
 }
+
+/* ===========================================================================
+   Dark theme — holographic HUD
+   =========================================================================== */
+
+html[data-theme='dark'] {
+  --bg: #020812;
+}
+html[data-theme='dark'] body {
+  background:
+    radial-gradient(55% 60% at 50% 48%, rgba(0, 90, 140, 0.22), transparent 70%),
+    radial-gradient(90% 80% at 50% 50%, #04101f, #01040a 85%);
+}
+html[data-theme='dark'] #root { background: transparent; }
+
+/* Instrument rings round the core. */
+.holo-rings {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 1.6s ease, transform 1.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  color: var(--accent);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent));
+}
+.holo-rings.on { opacity: 1; transform: none; }
+.hr-line { fill: none; stroke: currentColor; stroke-width: 1; opacity: 0.55; vector-effect: non-scaling-stroke; }
+.hr-faint { opacity: 0.22; }
+.hr-dash { stroke-dasharray: 2 6; opacity: 0.35; }
+.hr-bracket { stroke-width: 2; opacity: 0.7; }
+.hr-arc { fill: none; stroke: currentColor; stroke-width: 3; opacity: 0.6; stroke-linecap: butt; }
+.hr-thin { stroke-width: 1.5; opacity: 0.8; }
+.hr-level {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+.hr-text {
+  fill: currentColor;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  opacity: 0.7;
+}
+.hr-mid { text-anchor: middle; }
+.hr-start { text-anchor: start; }
+.hr-end { text-anchor: end; }
+.hr-strong { font-size: 11px; opacity: 0.95; letter-spacing: 0.36em; }
+.hr-spin, .hr-spin-rev, .hr-spin-fast { transform-box: fill-box; transform-origin: center; }
+/* Invisible circle in each turning group, so its box is centred on the core. */
+.hr-anchor { fill: none; stroke: none; }
+.hr-spin { animation: hr-turn var(--period, 120s) linear infinite; }
+.hr-spin-rev { animation: hr-turn calc(var(--period, 120s) * 0.6) linear infinite reverse; }
+.hr-spin-fast { animation: hr-turn calc(var(--period, 120s) * 0.3) linear infinite; }
+@keyframes hr-turn { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .hr-spin, .hr-spin-rev, .hr-spin-fast { animation: none; }
+}
+
+/* Status column, holographic. */
+html[data-theme='dark'] .stand { color: #dff7ff; right: 56px; }
+html[data-theme='dark'] .stand-title {
+  color: var(--accent);
+  font-family: 'JetBrains Mono', monospace;
+  opacity: 0.8;
+}
+html[data-theme='dark'] .stand-card {
+  position: relative;
+  border-radius: 4px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%),
+    rgba(2, 16, 28, 0.6);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 10%, transparent), inset 0 0 18px color-mix(in srgb, var(--accent) 6%, transparent);
+  backdrop-filter: blur(8px);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+}
+html[data-theme='dark'] .stand-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+html[data-theme='dark'] .stand-name {
+  font-family: 'Chakra Petch', sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+html[data-theme='dark'] .stand-note { color: rgba(170, 215, 230, 0.55); font-family: 'JetBrains Mono', monospace; }
+html[data-theme='dark'] .stand-dot { background: #3ef2a8; box-shadow: 0 0 8px #3ef2a8; }
+html[data-theme='dark'] .stand-warn .stand-dot { background: #ffb04a; box-shadow: 0 0 8px #ffb04a; }
+html[data-theme='dark'] .stand-idle .stand-dot { background: #4a6a78; box-shadow: none; }
+html[data-theme='dark'] .stand-value {
+  font-family: 'Chakra Petch', sans-serif;
+  font-weight: 300;
+  font-size: 34px;
+  background: none;
+  color: #eaffff;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+html[data-theme='dark'] .stand-unit,
+html[data-theme='dark'] .stand-sub { color: rgba(190, 225, 235, 0.7); }
+.stand-bar {
+  margin-top: 8px;
+  height: 3px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  overflow: hidden;
+}
+.stand-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 40%, transparent), var(--accent));
+  box-shadow: 0 0 8px var(--accent);
+  transition: width 1s ease;
+}
+html[data-theme='light'] .stand-bar { background: rgba(31, 42, 55, 0.07); border-radius: 2px; }
+html[data-theme='light'] .stand-bar i { background: linear-gradient(90deg, #1f93bd, #6b5bd6); box-shadow: none; }
+
+/* Dark switch: holo, not glass. */
+html[data-theme='dark'] .theme-switch { border-radius: 4px; }
+html[data-theme='dark'] .theme-switch button, html[data-theme='dark'] .theme-knob { border-radius: 3px; }

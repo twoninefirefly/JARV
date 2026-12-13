@@ -546,14 +546,16 @@ const lightPhaseColor: Record<Phase, string> = {
 }
 
 const darkPhaseColor: Record<Phase, string> = {
-  offline: '#0d4a4a',
-  boot: '#17b3b3',
-  dormant: '#12908f',
-  waking: '#5cf2ef',
-  listening: '#19d8d2',
+  // The holographic palette: cyan family for presence, one warm note for
+  // thinking and violet for tools, so a glance tells the state.
+  offline: '#0b3a4a',
+  boot: '#19b6e0',
+  dormant: '#1593c0',
+  waking: '#5fe6ff',
+  listening: '#2fd0ff',
   thinking: '#f0a93c',
   tooling: '#a97bff',
-  speaking: '#3ef2a8',
+  speaking: '#46e6ff',
 }
 
 /** Follows the theme switch: reads from whichever map is in force. */

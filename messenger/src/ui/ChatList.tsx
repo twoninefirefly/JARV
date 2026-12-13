@@ -5,6 +5,7 @@ import { Avatar, Icon, Row, Sheet, Ticks } from './bits';
 import { POLL_FIELD } from '../shared';
 import { chatMuted, isLockedChat, jumpTo, muteChat } from './Extras';
 import { draftOf } from './ChatView';
+import { FolderTabs, inTab } from './More';
 import { ONCE_FIELD } from '../shared';
 import { currentTheme, nextTheme } from '../theme';
 import { openChat } from './App';
@@ -165,13 +166,14 @@ export function ChatList() {
   const [shield, setShield] = useState(false);
   const [theme, setTheme] = useState(currentTheme());
   const [archive, setArchive] = useState(false);
+  const [tab, setTab] = useState('alle');
   const [rowMenu, setRowMenu] = useState<Room | null>(null);
   const everything = chatRooms();
   const stored = everything.filter(isArchived);
   // Searching looks everywhere; otherwise archived chats stay out of the way.
   const rooms = query.trim()
     ? everything.filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()))
-    : everything.filter((r) => isArchived(r) === (archive && stored.length > 0));
+    : everything.filter((r) => isArchived(r) === (archive && stored.length > 0)).filter((r) => archive || inTab(r, tab));
   const inArchive = archive && stored.length > 0 && !query.trim();
   const syncState = mx().getSyncState();
   const offline = syncState === 'ERROR' || syncState === 'RECONNECTING';
@@ -204,6 +206,7 @@ export function ChatList() {
       </header>
       <div className="list-scroll">
         {!query && !inArchive && <Lobby />}
+        {!query && !inArchive && <FolderTabs value={tab} onChange={setTab} />}
         {inArchive && (
           <button className="archive-row back" onClick={() => setArchive(false)}><Icon.back /><span>Archiv</span><i>{stored.length}</i></button>
         )}
@@ -278,7 +281,7 @@ export function ChatList() {
   );
 }
 
-type Person = { userId: string; name: string; mxc?: string };
+export type Person = { userId: string; name: string; mxc?: string };
 
 /** Everyone I already share a chat with, then whatever the directory finds. */
 export function usePeople(query: string): Person[] {

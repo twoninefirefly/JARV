@@ -2,13 +2,14 @@ import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
 import { boot, openRoom } from './mx';
 import { applySkin } from './skin';
-import { applyTextSize, applyTheme } from './theme';
+import { applyBubble, applyTextSize, applyTheme } from './theme';
 import { applyBackdrop, installTilt } from './backdrop';
 import './styles.css';
 
 applySkin();
 applyTheme();
 applyTextSize();
+applyBubble();
 applyBackdrop();
 installTilt();
 

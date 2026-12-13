@@ -58,6 +58,23 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Schriftgröße in Chats einstellbar
 - Einzelne Chats sperren: beim Öffnen wird der App-Code erneut verlangt (setzt die Code-Sperre voraus)
 - Gruppen: Admins können weitere Personen zur Verwaltung machen
+- Text hervorheben: `*fett*`, `_kursiv_`, `~durchgestrichen~` und `` `Code` ``
+- Zweimal tippen setzt ein Herz
+- „Später senden“: die Nachricht wartet verschlüsselt auf dem Gerät und geht raus, wenn die App zum Zeitpunkt offen ist, sonst beim nächsten Öffnen
+- Sprachnachricht anhalten, fortsetzen und vor dem Senden anhören
+- Auf Fotos malen, schreiben und Stellen schwärzen; mehrere Fotos erscheinen als ein Block
+- Kontakt teilen: eine Karte, über die der andere direkt einen Chat beginnt
+- Ordner über der Chatliste (Alle, Ungelesen, Gruppen, eigene); eigene Ordner bleiben auf dem Gerät
+- Zu einem Tag springen; Chat als Datei sichern, verschlossen mit eigenem Passwort (nur Texte)
+- Entsperren mit Fingerabdruck oder Gesicht (WebAuthn mit PRF): der Code bleibt gültig, die App sieht nie den Fingerabdruck
+- Sicherheits-Check: eine Seite, die zeigt, was eingerichtet ist und was fehlt
+- Neue Chats können von Anfang an selbstlöschend sein
+- Töne für neue Nachrichten bei offener App, pro Chat wählbar; Farbe der eigenen Nachrichten wählbar
+- Speicher-Übersicht; sanfte Bewegungen (abgeschaltet, wenn das Gerät „Bewegung reduzieren“ meldet)
+
+Bewusst nicht eingebaut: Link-Vorschau (der Server müsste fremde Seiten abrufen und erführe die Links;
+`url_preview_enabled` bleibt aus), Sprachnachricht als Text (ginge im Browser nur über die Spracherkennung
+des Herstellers, also außer Haus) und Video-Schnitt (im Browser nicht verlässlich auf allen Geräten).
 - Nachrichten ohne Internet bleiben im Chat stehen und gehen von selbst raus, sobald wieder Verbindung da ist
 - Neutrales Erscheinungsbild: Name und Symbol der App wählbar (Notizen, Kalender, Wetter, Fitness, Musik, Sounds, Podcasts, Rechner; eigene Symbole, keine Kopien fremder Marken)
 - Sicherheitsnummer zum Abgleich mit dem Kontakt, Warnung bei geändertem Schlüssel

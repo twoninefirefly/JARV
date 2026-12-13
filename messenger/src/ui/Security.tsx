@@ -9,6 +9,8 @@ import { PIN_MIN, attemptsLeft, hasPanicCode, hasPin, isCurrentPin, setPanicCode
 import { Icon, Row, Sheet, Toggle } from './bits';
 import { DecoyRow, DecoySheet } from './DecoySetup';
 import { hasDecoy, readDecoy } from '../decoy';
+import { bioAvailable, bioCode, bioEnable, bioOff, bioOn } from '../bio';
+import { TONES, playTone } from '../tones';
 
 export function Brand({ line }: { line?: string }) {
   const skin = currentSkin();
@@ -48,6 +50,19 @@ export function Locked() {
       setBusy(false);
     }
   };
+  const withBody = async () => {
+    setBusy(true);
+    setError('');
+    const code = await bioCode();
+    if (code === null) return setBusy(false);
+    const result = await unlockApp(code);
+    if (result === 'wrong') {
+      // The code was changed since; the fingerprint no longer fits it.
+      bioOff();
+      setError('Das hat nicht geklappt. Gib bitte deinen Code ein.');
+      setBusy(false);
+    }
+  };
   return (
     <div className="auth locked">
       <form className="auth-card" onSubmit={submit}>
@@ -57,6 +72,7 @@ export function Locked() {
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="primary" disabled={busy || !pin}>{busy ? 'Einen Moment …' : 'Entsperren'}</button>
+        {bioOn() && <button type="button" className="secondary bio-btn" disabled={busy} onClick={() => void withBody()}>Mit Fingerabdruck oder Gesicht</button>}
       </form>
     </div>
   );
@@ -88,6 +104,9 @@ export function LockSettings() {
   const [sheet, setSheet] = useState<'set' | 'remove' | null>(null);
   const [panic, setPanic] = useState(false);
   const [tarn, setTarn] = useState(false);
+  const [bio, setBio] = useState(false);
+  const [canBio, setCanBio] = useState(false);
+  useEffect(() => void bioAvailable().then(setCanBio), []);
   const [, force] = useState(0);
   const locked = hasPin();
   const v = vault();
@@ -109,6 +128,13 @@ export function LockSettings() {
             </select>
           </label>
         )}
+        {locked && (canBio || bioOn()) && (
+          <Row
+            title="Mit Fingerabdruck oder Gesicht entsperren"
+            detail={bioOn() ? 'Eingeschaltet. Der Code funktioniert weiterhin.' : 'Statt den Code zu tippen. Die Prüfung macht dein Gerät selbst; die App sieht deinen Fingerabdruck nie.'}
+            right={<Toggle label="Mit Fingerabdruck oder Gesicht entsperren" on={bioOn()} onChange={(on) => { if (on) setBio(true); else { bioOff(); force((n) => n + 1); } }} />}
+          />
+        )}
         {locked && <Row title="Jetzt sperren" onClick={lockNow} />}
         {locked && <DecoyRow onOpen={() => setTarn(true)} />}
         {locked && (
@@ -121,9 +147,40 @@ export function LockSettings() {
         <Row title="Inhalt beim App-Wechsel verbergen" detail="Im App-Umschalter erscheint nur eine leere Fläche." right={<Toggle label="Inhalt beim App-Wechsel verbergen" on={v.cover} onChange={(on) => change({ cover: on })} />} />
       </div>
       {sheet && <PinSheet mode={sheet} onClose={() => { setSheet(null); force((n) => n + 1); }} />}
+      {bio && <BioSheet onClose={() => { setBio(false); force((n) => n + 1); }} />}
       {panic && <PanicSheet onClose={() => { setPanic(false); force((n) => n + 1); }} />}
       {tarn && <DecoySheet onClose={() => { setTarn(false); force((n) => n + 1); }} />}
     </>
+  );
+}
+
+function BioSheet({ onClose }: { onClose: () => void }) {
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    if (!(await isCurrentPin(code))) {
+      setBusy(false);
+      return setError('Der Code stimmt nicht.');
+    }
+    const result = await bioEnable(code, currentSkin().name);
+    if (result === 'ok') return onClose();
+    setBusy(false);
+    setError(result === 'unsupported' ? 'Dieses Gerät oder dieser Browser kann das leider nicht.' : 'Abgebrochen. Versuch es nochmal.');
+  };
+  return (
+    <Sheet title="Fingerabdruck oder Gesicht" onClose={onClose}>
+      <form onSubmit={submit}>
+        <p className="lead">Gib einmal deinen Code ein. Danach fragt dein Gerät nach Fingerabdruck oder Gesicht und öffnet die App damit. Der Code bleibt gültig, und der Notfall-Code auch.</p>
+        <div className="field-group"><input type="password" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Dein Code" aria-label="Dein Code" autoComplete="off" autoFocus required /></div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="primary" disabled={busy || !code}>{busy ? 'Einen Moment …' : 'Einschalten'}</button>
+        <p className="hint">Wer dein Gerät mit deinem Finger oder Gesicht entsperren kann, kommt dann auch in die App. Wenn du das nicht willst, lass es aus.</p>
+      </form>
+    </Sheet>
   );
 }
 
@@ -145,6 +202,8 @@ function PinSheet({ mode, onClose }: { mode: 'set' | 'remove'; onClose: () => vo
       return setError('Der aktuelle Code stimmt nicht.');
     }
     await setPin(mode === 'set' ? pin : null);
+    // The fingerprint guarded the old code; it has to be switched on again for the new one.
+    bioOff();
     onClose();
   };
   return (
@@ -326,6 +385,13 @@ export function NotifySettings() {
           />
         }
       />
+      <label className="row">
+        <span className="row-text"><span className="row-title">Ton bei neuer Nachricht</span><span className="row-detail">Solange die App offen ist. Pro Chat änderbar.</span></span>
+        <select value={n.tone ?? 'kein'} onChange={(e) => { playTone(e.target.value); change({ tone: e.target.value }); }} aria-label="Ton bei neuer Nachricht">
+          {TONES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+        </select>
+      </label>
+      {'vibrate' in navigator && <Row title="Vibrieren" detail="Kurz vibrieren, wenn etwas ankommt. Geht nicht auf jedem Gerät." right={<Toggle label="Vibrieren" on={Boolean(n.vibrate)} onChange={(vibrate) => change({ vibrate })} />} />}
       {n.enabled && <PushRow />}
       {n.enabled && (
         <>
@@ -379,7 +445,7 @@ export function ChatNotify({ roomId }: { roomId: string }) {
   const own = n.perChat[roomId] ?? {};
   const change = (d: Disguise) => {
     const perChat = { ...vault().notify.perChat };
-    if (!d.title && !d.body && !d.muted && !d.mutedUntil) delete perChat[roomId];
+    if (!d.title && !d.body && !d.muted && !d.mutedUntil && !d.tone) delete perChat[roomId];
     else perChat[roomId] = d;
     void updateVault({ notify: { ...vault().notify, perChat } })
       .then(refreshCovers)
@@ -390,6 +456,15 @@ export function ChatNotify({ roomId }: { roomId: string }) {
       <h4 className="group-title">Mitteilung für diesen Chat</h4>
       <div className="group">
         <Row title="Stumm" detail="Keine Mitteilung, wenn hier jemand schreibt." right={<Toggle label="Stumm" on={mutedNow(own)} onChange={(muted) => change({ ...own, muted, mutedUntil: undefined })} />} />
+        {!mutedNow(own) && (
+          <label className="row">
+            <span className="row-text"><span className="row-title">Ton</span></span>
+            <select value={own.tone ?? ''} onChange={(e) => { playTone(e.target.value || n.tone); change({ ...own, tone: e.target.value || undefined }); }} aria-label="Ton für diesen Chat">
+              <option value="">Wie überall</option>
+              {TONES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+            </select>
+          </label>
+        )}
         {!mutedNow(own) && n.enabled && <NotifyExample title={own.title || n.title || 'Erinnerung'} body={own.body || n.body} />}
         {!mutedNow(own) && <DisguiseFields value={own} onChange={change} titlePlaceholder={`Titel (sonst „${n.title}“)`} bodyPlaceholder={`Text (sonst „${n.body}“)`} />}
       </div>

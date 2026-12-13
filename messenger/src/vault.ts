@@ -13,11 +13,11 @@ export type Session = {
 };
 
 /** What a notification shows instead of the truth. */
-export type Disguise = { title?: string; body?: string; muted?: boolean; mutedUntil?: number };
+export type Disguise = { title?: string; body?: string; muted?: boolean; mutedUntil?: number; tone?: string };
 
 export type Vault = {
   session?: Session;
-  notify: { enabled: boolean; title: string; body: string; perChat: Record<string, Disguise> };
+  notify: { enabled: boolean; title: string; body: string; perChat: Record<string, Disguise>; tone?: string; vibrate?: boolean };
   /** Notifications even while the app is closed. Off until it is turned on. */
   pushOn: boolean;
   /** Seconds in the background before the app locks itself. 0 = as soon as it is left. */
@@ -32,8 +32,16 @@ export type Vault = {
   once?: string[];
   /** Chats that ask for the passcode again before they open. */
   lockedChats?: string[];
+  /** Messages written now that go out later, while the app is open. */
+  later?: Later[];
+  /** Own tabs above the chat list. */
+  folders?: Folder[];
+  /** New chats start with self-deleting messages of this lifetime (ms). */
+  defaultBurn?: number;
 };
 
+export type Later = { id: string; roomId: string; body: string; at: number };
+export type Folder = { id: string; name: string; rooms: string[] };
 export type Star = { id: string; roomId: string; ts: number; sender: string; text: string; until?: number };
 
 const KEY = 'kimbo.vault';

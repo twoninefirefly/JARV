@@ -1,9 +1,9 @@
 // Preview stand-in for the device vault: same interface, kept in memory only.
 export type Session = { userId: string };
-export type Disguise = { title?: string; body?: string; muted?: boolean; mutedUntil?: number };
+export type Disguise = { title?: string; body?: string; muted?: boolean; mutedUntil?: number; tone?: string };
 export type Vault = {
   session?: Session;
-  notify: { enabled: boolean; title: string; body: string; perChat: Record<string, Disguise> };
+  notify: { enabled: boolean; title: string; body: string; perChat: Record<string, Disguise>; tone?: string; vibrate?: boolean };
   pushOn: boolean;
   lockAfter: number;
   cover: boolean;
@@ -13,7 +13,15 @@ export type Vault = {
   once?: string[];
   /** Chats that ask for the passcode again before they open. */
   lockedChats?: string[];
+  /** Messages written now that go out later, while the app is open. */
+  later?: Later[];
+  /** Own tabs above the chat list. */
+  folders?: Folder[];
+  /** New chats start with self-deleting messages of this lifetime (ms). */
+  defaultBurn?: number;
 };
+export type Later = { id: string; roomId: string; body: string; at: number };
+export type Folder = { id: string; name: string; rooms: string[] };
 export type Star = { id: string; roomId: string; ts: number; sender: string; text: string; until?: number };
 
 export const MAX_ATTEMPTS = 10;

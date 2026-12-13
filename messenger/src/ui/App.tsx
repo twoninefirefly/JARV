@@ -10,6 +10,7 @@ import { DecoyApp } from './Decoy';
 import { Locked, Offline, Splash } from './Security';
 import { skinIcon } from '../skin';
 import { relockChats } from './Extras';
+import { runLater } from './More';
 
 export function openChat(roomId: string): void {
   if (app.openRoomId === roomId) return;
@@ -68,6 +69,14 @@ export function App() {
       setTab('chats');
       relockChats();
     }
+  }, [app.phase]);
+
+  // Messages written for later go out when their time has come.
+  useEffect(() => {
+    if (app.phase !== 'ready') return;
+    void runLater();
+    const t = setInterval(() => void runLater(), 15_000);
+    return () => clearInterval(t);
   }, [app.phase]);
 
   // The name plate stays for a second, like a door that opens unhurriedly.

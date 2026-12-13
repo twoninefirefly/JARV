@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, type ReactNode } from 'react';
 import { plainUrl, useUrl } from '../media';
 
@@ -98,7 +99,9 @@ export function Sheet({ title, onClose, children, action }: { title: string; onC
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
-  return (
+  // Drawn at the top of the page: a sheet opened from inside a scrolling or
+  // frosted area would otherwise be cut off by it.
+  return createPortal(
     <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="sheet" role="dialog" aria-label={title}>
         <header className="sheet-head">
@@ -108,7 +111,8 @@ export function Sheet({ title, onClose, children, action }: { title: string; onC
         </header>
         <div className="sheet-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.getElementById('root') ?? document.body,
   );
 }
 

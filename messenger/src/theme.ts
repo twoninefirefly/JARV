@@ -35,6 +35,49 @@ export function applyTheme(id?: string): Theme {
 
 export const nextTheme = (): Theme => applyTheme(THEMES[(THEMES.indexOf(current) + 1) % THEMES.length].id);
 
+// ---- the colour of my own messages ---------------------------------------------
+
+export const BUBBLES = [
+  { id: 'auto', label: 'Wie das Farbschema', fill: '', ink: '' },
+  { id: 'blau', label: 'Blau', fill: 'linear-gradient(160deg, #3aa2ff, #0a6cf0)', ink: '#ffffff' },
+  { id: 'gruen', label: 'Grün', fill: 'linear-gradient(160deg, #46d18a, #159a5a)', ink: '#ffffff' },
+  { id: 'violett', label: 'Violett', fill: 'linear-gradient(160deg, #a98bff, #6b46e0)', ink: '#ffffff' },
+  { id: 'orange', label: 'Orange', fill: 'linear-gradient(160deg, #ffa85c, #e8651a)', ink: '#ffffff' },
+  { id: 'rose', label: 'Rosé', fill: 'linear-gradient(160deg, #ff9cc2, #e0528c)', ink: '#ffffff' },
+  { id: 'graphit', label: 'Graphit', fill: 'linear-gradient(160deg, #4a4a52, #2a2a30)', ink: '#ffffff' },
+] as const;
+export type Bubble = (typeof BUBBLES)[number];
+const BUBBLE_KEY = 'kimbo.bubble';
+let bubble: Bubble = BUBBLES[0];
+
+export const currentBubble = (): Bubble => bubble;
+
+export function applyBubble(id?: string): Bubble {
+  let wanted = id;
+  try {
+    wanted ??= localStorage.getItem(BUBBLE_KEY) ?? undefined;
+  } catch {
+    // no storage in a sandboxed viewer
+  }
+  bubble = BUBBLES.find((b) => b.id === wanted) ?? bubble;
+  try {
+    localStorage.setItem(BUBBLE_KEY, bubble.id);
+  } catch {
+    // see above
+  }
+  const root = document.documentElement;
+  if (bubble.fill) {
+    root.dataset.bubble = bubble.id;
+    root.style.setProperty('--bubble', bubble.fill);
+    root.style.setProperty('--bubble-ink', bubble.ink);
+  } else {
+    delete root.dataset.bubble;
+    root.style.removeProperty('--bubble');
+    root.style.removeProperty('--bubble-ink');
+  }
+  return bubble;
+}
+
 // ---- how large messages are written ------------------------------------------
 
 export const TEXT_SIZES = [

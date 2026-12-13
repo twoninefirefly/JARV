@@ -11,6 +11,7 @@ import { EmojiPicker } from './Emoji';
 import { Sheet } from './bits';
 import { ONCE_FIELD, POLL_FIELD, type Poll } from '../shared';
 import { backdropVars, chatBackdrop } from '../backdrop';
+import { CONTACT_FIELD, ContactBody, ContactSheet, LaterNote, LaterSheet, PaintSheet, styled } from './More';
 import { ChatGate, LocationBody, OnceBody, onceUsed, PinnedBanner, PollBody, PollSheet, ReadBySheet, chatNeedsCode, collectVotes, isStarred, parseGeo, pollOf, toggleStar, type Votes } from './Extras';
 
 const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
@@ -192,22 +193,43 @@ function OpenChat({ room }: { room: Room }) {
   const av = roomAvatar(room);
 
   const rows: ReactNode[] = [];
+  // Photos sent together are drawn as one block of tiles.
+  let album: { id: string; mine: boolean; key: string; nodes: ReactNode[]; caption: string } | null = null;
+  const flush = () => {
+    if (!album) return;
+    const a = album;
+    album = null;
+    if (a.nodes.length < 2) return void rows.push(...a.nodes);
+    rows.push(
+      <div className={`album ${a.mine ? 'mine' : 'theirs'} ${!partner && !a.mine ? 'in-group' : ''} n${Math.min(a.nodes.length, 5)}`} key={`al${a.key}`}>
+        <div className="album-grid">{a.nodes}</div>
+        {a.caption && <div className="album-caption">{a.caption}</div>}
+      </div>,
+    );
+  };
   events.forEach((ev, i) => {
     const prev = events[i - 1];
     const next = events[i + 1];
     const newDay = !prev || dayLabel(prev.getTs()) !== dayLabel(ev.getTs());
+    if (newDay) flush();
     if (newDay) rows.push(<div className="day" key={`d${ev.getTs()}`}><span>{dayLabel(ev.getTs())}</span></div>);
     const key = ev.getTxnId() ?? ev.getId()!;
     if (!isMessage(ev)) {
+      flush();
       const line = systemLine(room, ev);
       if (line) rows.push(<div className="sys" key={key}><span>{line}</span></div>);
       return;
     }
+    if (newFrom && ev.getId() === newFrom) flush();
     if (newFrom && ev.getId() === newFrom) rows.push(<div className="new-line" key="new"><span>Neue Nachrichten</span></div>);
     const mine = ev.getSender() === me();
     const first = newDay || !prev || !isMessage(prev) || prev.getSender() !== ev.getSender();
     const lastOfRun = !next || !isMessage(next) || next.getSender() !== ev.getSender() || dayLabel(next.getTs()) !== dayLabel(ev.getTs());
-    rows.push(
+    const albumId = !ev.isRedacted() && ev.getContent().msgtype === 'm.image' && typeof ev.getContent()[ALBUM] === 'string' ? `${ev.getSender()}/${ev.getContent()[ALBUM]}` : '';
+    if (!albumId || album?.id !== albumId) flush();
+    if (albumId && !album) album = { id: albumId, mine, key, nodes: [], caption: '' };
+    if (album && ev.getContent()[CAPTION]) album.caption = String(ev.getContent()[CAPTION]);
+    (album ? album.nodes : rows).push(
       <Message
         key={key}
         room={room}
@@ -234,6 +256,8 @@ function OpenChat({ room }: { room: Room }) {
       />,
     );
   });
+
+  flush();
 
   const chosen = (picked ?? []).map((id) => room.findEventById(id)).filter((ev): ev is MatrixEvent => Boolean(ev) && !ev!.isRedacted());
   const mayDeleteAll = chosen.length > 0 && chosen.every((ev) => ev.getSender() === me() || (!partner && room.currentState.maySendRedactionForEvent(ev, me())));
@@ -356,14 +380,24 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
   // A drag to the right answers the message, the way thumbs expect it.
   const drag = useRef({ x: 0, y: 0, dx: 0, on: false });
   const canReply = Boolean(ev.getId()?.startsWith('$')) && !ev.status && !ev.isRedacted();
+  // Two quick taps leave a heart.
+  const tapped = useRef(0);
+  const hearted = useRef(0);
+  const [burst, setBurst] = useState(false);
+  const heart = () => {
+    if (!canReply || picking || Date.now() - hearted.current < 600) return;
+    hearted.current = Date.now();
+    const mineAlready = reactionsOf(room, ev).some(([key, set]) => key === '❤️' && [...set].some((r) => r.getSender() === me()));
+    if (!mineAlready) void toggleReaction(room, ev, '❤️');
+    setBurst(true);
+    setTimeout(() => setBurst(false), 700);
+  };
   const c = ev.getContent();
   const deleted = ev.isRedacted();
   const media = !deleted && (c.msgtype === 'm.image' || c.msgtype === 'm.video') && !c[ONCE_FIELD] && !c[CAPTION];
   const sender = ev.getSender()!;
   const replyTo = !deleted && ev.replyEventId ? room.findEventById(ev.replyEventId) : undefined;
-  const reactions = deleted || !ev.getId()
-    ? []
-    : room.relations.getChildEventsForEvent(ev.getId()!, RelationType.Annotation, EventType.Reaction)?.getSortedAnnotationsByKey() ?? [];
+  const reactions = deleted ? [] : reactionsOf(room, ev);
 
   return (
     <div
@@ -380,6 +414,7 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
             e.preventDefault();
             if (!picking) onMenu(e.clientX, e.clientY);
           }}
+          onDoubleClick={heart}
           onTouchStart={(e) => {
             if (picking) return;
             const t = e.touches[0];
@@ -402,7 +437,12 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
           onTouchEnd={(e) => {
             clearTimeout(press.current);
             const d = drag.current;
-            if (!d.on) return;
+            if (!d.on) {
+              const now = Date.now();
+              if (now - tapped.current < 320) heart();
+              tapped.current = now;
+              return;
+            }
             e.currentTarget.style.transition = 'transform .18s ease-out';
             e.currentTarget.style.transform = '';
             if (d.dx > 58) onReply();
@@ -416,6 +456,7 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
               <span>{summarize(room, replyTo)}</span>
             </span>
           )}
+          {burst && <span className="heart-burst" aria-hidden="true">❤️</span>}
           <Body room={room} ev={ev} votes={votes} onView={onView} />
           <span className="meta">
             {!deleted && isStarred(ev.getId()) && <span className="starred" title="Gemerkt"><Icon.star /></span>}
@@ -441,6 +482,11 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
       </div>
     </div>
   );
+}
+
+function reactionsOf(room: Room, ev: MatrixEvent) {
+  const id = ev.getId();
+  return id ? room.relations.getChildEventsForEvent(id, RelationType.Annotation, EventType.Reaction)?.getSortedAnnotationsByKey() ?? [] : [];
 }
 
 /** How long a self-deleting message still has, in short form. */
@@ -484,6 +530,7 @@ function Body({ room, ev, votes, onView }: { room: Room; ev: MatrixEvent; votes:
   if (poll) return <PollBody room={room} ev={ev} poll={poll} votes={votes} />;
   const place = c.msgtype === 'm.location' ? parseGeo(c.geo_uri) : null;
   if (place) return <LocationBody at={place} />;
+  if (c[CONTACT_FIELD]) return <ContactBody value={c[CONTACT_FIELD]} />;
   const text = String(c.body ?? '');
   const big = /^(\p{Extended_Pictographic}️?‍?){1,3}$/u.test(text.trim());
   return <span className={`text ${big ? 'big' : ''}`}>{withMentions(room, c['m.mentions']?.user_ids, text)}</span>;
@@ -502,9 +549,9 @@ function withMentions(room: Room, ids: unknown, text: string): ReactNode[] {
 
 /** Plain text only. Links are the one thing that becomes clickable. */
 function linkify(text: string): ReactNode[] {
-  return text.split(/(https?:\/\/[^\s<>"']+)/g).map((part, i) =>
-    i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer nofollow">{part}</a> : part,
-  );
+  return text.split(/(https?:\/\/[^\s<>"']+)/g).map((part, i): ReactNode[] =>
+    i % 2 ? [<a key={i} href={part} target="_blank" rel="noopener noreferrer nofollow">{part}</a>] : styled(part, `f${i}-`),
+  ).flat();
 }
 
 function ImageBody({ file, mimetype, w, h, onView }: { file: EncryptedFile; mimetype: string; w?: number; h?: number; onView: (url: string) => void }) {
@@ -822,9 +869,13 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
   const [uploads, setUploads] = useState(0);
   const [pending, setPending] = useState<File[]>([]);
   const [error, setError] = useState('');
-  const [recording, setRecording] = useState<{ since: number } | null>(null);
+  const [recording, setRecording] = useState<{ since: number; banked: number; paused: boolean } | null>(null);
+  // A finished recording, held back to be heard before it goes out.
+  const [voice, setVoice] = useState<{ blob: Blob; duration: number; url: string } | null>(null);
+  const [voicePlaying, setVoicePlaying] = useState(false);
+  const voiceAudio = useRef<HTMLAudioElement | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [attach, setAttach] = useState<false | 'menu' | 'poll' | 'place'>(false);
+  const [attach, setAttach] = useState<false | 'menu' | 'poll' | 'place' | 'later' | 'contact'>(false);
   const [locating, setLocating] = useState(false);
   const [caret, setCaret] = useState(0);
   // People called by name in the text being written: "@Name" → who is meant.
@@ -936,24 +987,60 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
       recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
       recorder.start();
       rec.current = { recorder, stream, chunks };
-      setRecording({ since: Date.now() });
+      setRecording({ since: Date.now(), banked: 0, paused: false });
     } catch {
       setError('Kein Zugriff auf das Mikrofon.');
     }
   };
 
-  const stopRecording = (keep: boolean) => {
+  const recorded = (): number => (recording ? recording.banked + (recording.paused ? 0 : Date.now() - recording.since) : 0);
+  const pauseRecording = () => {
     const cur = rec.current;
-    const since = recording?.since ?? Date.now();
+    if (!cur || !recording) return;
+    try {
+      if (recording.paused) {
+        cur.recorder.resume();
+        setRecording({ since: Date.now(), banked: recording.banked, paused: false });
+      } else {
+        cur.recorder.pause();
+        setRecording({ since: 0, banked: recorded(), paused: true });
+      }
+    } catch {
+      // a recorder that cannot pause simply keeps running
+    }
+  };
+  const dropVoice = () => {
+    voiceAudio.current?.pause();
+    voiceAudio.current = null;
+    setVoicePlaying(false);
+    if (voice) URL.revokeObjectURL(voice.url);
+    setVoice(null);
+  };
+  const playVoice = () => {
+    if (!voice) return;
+    if (voicePlaying) {
+      voiceAudio.current?.pause();
+      return setVoicePlaying(false);
+    }
+    const a = (voiceAudio.current ??= new Audio(voice.url));
+    a.onended = () => setVoicePlaying(false);
+    void a.play().then(() => setVoicePlaying(true), () => {});
+  };
+
+  const stopRecording = (keep: boolean | 'listen') => {
+    const cur = rec.current;
+    const length = recorded();
     rec.current = null;
     setRecording(null);
     if (!cur) return;
     cur.recorder.onstop = () => {
       cur.stream.getTracks().forEach((t) => t.stop());
-      const duration = Date.now() - since;
+      const duration = length;
       if (!keep || duration < 600) return;
       const type = (cur.recorder.mimeType || 'audio/webm').split(';')[0];
-      void sendFile(new Blob(cur.chunks, { type }), 'Sprachnachricht', { 'org.matrix.msc3245.voice': {} }, { duration });
+      const blob = new Blob(cur.chunks, { type });
+      if (keep === 'listen') return setVoice({ blob, duration, url: URL.createObjectURL(blob) });
+      void sendFile(blob, 'Sprachnachricht', { 'org.matrix.msc3245.voice': {} }, { duration });
     };
     cur.recorder.stop();
   };
@@ -1025,6 +1112,13 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
       />
     )}
     {attach === 'poll' && <PollSheet onClose={() => setAttach(false)} onSend={sendPoll} />}
+    {attach === 'later' && <LaterSheet room={room} text={text} onClose={() => setAttach(false)} onDone={() => { setAttach(false); setText(''); onDone(); }} />}
+    {attach === 'contact' && (
+      <ContactSheet
+        onClose={() => setAttach(false)}
+        onPick={(p) => sendExtra({ msgtype: 'm.text', body: `Kontakt: ${p.name}`, [CONTACT_FIELD]: { user_id: p.userId, name: p.name } })}
+      />
+    )}
     {attach === 'place' && (
       <Sheet title="Standort senden" onClose={() => setAttach(false)}>
         <p className="lead">
@@ -1051,8 +1145,11 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
           <button role="menuitem" onClick={() => { setAttach(false); picker.current?.click(); }}><Icon.file /><span>Foto oder Datei</span></button>
           <button role="menuitem" onClick={() => setAttach('poll')}><Icon.poll /><span>Umfrage</span></button>
           <button role="menuitem" onClick={() => setAttach('place')}><Icon.place /><span>Standort</span></button>
+          <button role="menuitem" onClick={() => setAttach('contact')}><Icon.group /><span>Kontakt</span></button>
+          {!editing && <button role="menuitem" onClick={() => setAttach('later')}><Icon.timer /><span>Später senden</span></button>}
         </div>
       )}
+      <LaterNote roomId={room.roomId} />
       {waitingFiles > 0 && (
         <div className="composer-note">
           {waitingFiles === 1 ? '1 Datei wartet' : `${waitingFiles} Dateien warten`} auf die Verbindung und {waitingFiles === 1 ? 'geht' : 'gehen'} dann von selbst raus. Lass die App so lange offen.
@@ -1068,10 +1165,32 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
         </div>
       )}
       {(uploads > 0 || error) && <div className={`composer-note ${error ? 'error' : ''}`}>{error || 'Wird verschlüsselt und gesendet …'}</div>}
-      {recording ? (
+      {voice ? (
+        <div className="composer-row">
+          <button className="round-btn danger" aria-label="Aufnahme verwerfen" onClick={dropVoice}><Icon.trash /></button>
+          <button className="round-btn" aria-label={voicePlaying ? 'Pause' : 'Aufnahme anhören'} onClick={playVoice}>{voicePlaying ? <Icon.pause /> : <Icon.play />}</button>
+          <div className="recording done">Aufnahme {mmss(voice.duration)}</div>
+          <button
+            className="round-btn send"
+            aria-label="Sprachnachricht senden"
+            onClick={() => {
+              const v = voice;
+              voiceAudio.current?.pause();
+              voiceAudio.current = null;
+              setVoicePlaying(false);
+              setVoice(null);
+              void sendFile(v.blob, 'Sprachnachricht', { 'org.matrix.msc3245.voice': {} }, { duration: v.duration }).finally(() => URL.revokeObjectURL(v.url));
+            }}
+          >
+            <Icon.send />
+          </button>
+        </div>
+      ) : recording ? (
         <div className="composer-row">
           <button className="round-btn danger" aria-label="Aufnahme verwerfen" onClick={() => stopRecording(false)}><Icon.trash /></button>
-          <div className="recording"><i /> Aufnahme {mmss(Date.now() - recording.since)}</div>
+          <div className={`recording ${recording.paused ? 'paused' : ''}`}><i /> {recording.paused ? 'Pause' : 'Aufnahme'} {mmss(recorded())}</div>
+          <button className="round-btn" aria-label={recording.paused ? 'Aufnahme fortsetzen' : 'Aufnahme anhalten'} onClick={pauseRecording}>{recording.paused ? <Icon.mic /> : <Icon.pause />}</button>
+          <button className="round-btn" aria-label="Erst anhören" onClick={() => stopRecording('listen')}><Icon.speaker /></button>
           <button className="round-btn send" aria-label="Sprachnachricht senden" onClick={() => stopRecording(true)}><Icon.send /></button>
         </div>
       ) : (
@@ -1115,7 +1234,7 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
           )}
         </div>
       )}
-      {emojiOpen && !recording && <div className="composer-emoji"><EmojiPicker onPick={insertEmoji} /></div>}
+      {emojiOpen && !recording && !voice && <div className="composer-emoji"><EmojiPicker onPick={insertEmoji} /></div>}
     </footer>
     </>
   );
@@ -1155,6 +1274,7 @@ async function editPhoto(file: Blob, turns: number, ratio: number): Promise<Blob
   return (await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.92))) ?? file;
 }
 
+const ALBUM = 'de.kimbo.album';
 const editable = (f: Blob): boolean => /^image\/(jpeg|png|webp)$/.test(f.type);
 
 function AttachSheet({ files, direct, onClose, onSend }: { files: File[]; direct: boolean; onClose: () => void; onSend: (files: Outgoing[]) => void }) {
@@ -1164,6 +1284,7 @@ function AttachSheet({ files, direct, onClose, onSend }: { files: File[]; direct
   const [caption, setCaption] = useState('');
   const [once, setOnce] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [painting, setPainting] = useState<number | null>(null);
   // The pictures as they will go out, redrawn whenever a turn or the cut changes.
   const [shown, setShown] = useState<(string | null)[]>([]);
   useEffect(() => {
@@ -1191,12 +1312,14 @@ function AttachSheet({ files, direct, onClose, onSend }: { files: File[]; direct
   const send = async () => {
     setBusy(true);
     const out: Outgoing[] = [];
+    const albumId = list.filter(({ file }) => file.type.startsWith('image/')).length > 1 ? Math.random().toString(36).slice(2, 10) : '';
     for (const [i, { file, turns }] of list.entries()) {
       const blob = editable(file) ? await editPhoto(file, turns, crop.ratio).catch(() => file) : file;
       const extra: Record<string, unknown> = {};
       // The words go under the last picture, so they read as one message with it.
       if (caption.trim() && i === list.length - 1 && file.type.startsWith('image/')) extra[CAPTION] = caption.trim();
       if (once && single && direct) extra[ONCE_FIELD] = true;
+      if (albumId && file.type.startsWith('image/')) extra[ALBUM] = albumId;
       out.push({ blob, name: file.name, extra });
     }
     onSend(out);
@@ -1215,6 +1338,7 @@ function AttachSheet({ files, direct, onClose, onSend }: { files: File[]; direct
               {editable(file) && (
                 <button className="attach-turn" aria-label={`${file.name} drehen`} onClick={() => setList(list.map((x, j) => (j === i ? { ...x, turns: x.turns + 1 } : x)))}><Icon.rotate /></button>
               )}
+              {editable(file) && <button className="attach-paint" aria-label={`${file.name} bemalen`} onClick={() => setPainting(i)}>Malen</button>}
               <button className="attach-x" aria-label={`${file.name} entfernen`} onClick={() => setList(list.filter((_, j) => j !== i))}><Icon.close /></button>
             </figure>
           );
@@ -1234,6 +1358,16 @@ function AttachSheet({ files, direct, onClose, onSend }: { files: File[]; direct
         </div>
       )}
       <p className="hint">Zusammen {mb < 0.1 ? '<0,1' : mb.toFixed(1)} MB.</p>
+      {painting !== null && list[painting] && (
+        <PaintSheet
+          file={list[painting].file}
+          onClose={() => setPainting(null)}
+          onDone={(f) => {
+            setList(list.map((x, j) => (j === painting ? { ...x, file: f } : x)));
+            setPainting(null);
+          }}
+        />
+      )}
       <button className="primary" disabled={list.length === 0 || busy} onClick={() => void send()}>Senden</button>
     </Sheet>
   );

@@ -5,7 +5,11 @@ import { updateVault, vault } from '../vault';
 import { Avatar, Icon, Row, Sheet, Toggle } from './bits';
 import { blocked, setBlocked } from './Info';
 import { ActivityEditor } from './Activity';
-import { TEXT_SIZES, THEMES, applyTextSize, applyTheme, currentTextSize, currentTheme } from '../theme';
+import { BUBBLES, TEXT_SIZES, THEMES, applyBubble, applyTextSize, applyTheme, currentBubble, currentTextSize, currentTheme } from '../theme';
+import { OpenExportSheet, SecurityCheck, StorageSheet, type Check } from './More';
+import { bioOn } from '../bio';
+import { EXPIRE_CHOICES } from '../mx';
+import { hasPanicCode, hasPin } from '../vault';
 import { openChat } from './App';
 import { BackdropPicker, LockSettings, NotifySettings, SkinPicker } from './Security';
 import { currentSkin } from '../skin';
@@ -39,6 +43,7 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
   const [backdrop, setBackdrop] = useState(false);
   const [qr, setQr] = useState(false);
   const [starred, setStarred] = useState(false);
+  const [sheet, setSheet] = useState<'check' | 'storage' | 'export' | null>(null);
   const activity = activityOf(me());
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
   const ios = /iPhone|iPad/.test(navigator.userAgent);
@@ -105,7 +110,18 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
         </div>
 
         <div className="group">
+          <label className="row">
+            <span className="row-text"><span className="row-title">Neue Chats löschen sich selbst</span><span className="row-detail">Gilt für Chats und Gruppen, die du ab jetzt beginnst. Bestehende bleiben, wie sie sind.</span></span>
+            <select value={vault().defaultBurn ?? 0} onChange={(e) => void updateVault({ defaultBurn: Number(e.target.value) }).then(bump)} aria-label="Neue Chats löschen sich selbst">
+              {EXPIRE_CHOICES.map((c) => <option key={c.ms} value={c.ms}>{c.label}</option>)}
+            </select>
+          </label>
+        </div>
+
+        <div className="group">
           <SearchRow />
+          <Row title="Speicher" detail="Wie viel Platz die App auf diesem Gerät braucht." onClick={() => setSheet('storage')} />
+          <Row title="Gesicherten Chat öffnen" detail="Eine Datei aus „Chat sichern“ mit ihrem Passwort lesen." onClick={() => setSheet('export')} />
         </div>
 
         <div className="group">
@@ -147,6 +163,17 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
             ))}
           </div>
         </div>
+
+        <h4 className="group-title">Farbe meiner Nachrichten</h4>
+        <div className="group">
+          <div className="row chips-row bubble-chips">
+            {BUBBLES.map((b) => (
+              <button key={b.id} className={`chip ${currentBubble().id === b.id ? 'on' : ''}`} aria-pressed={currentBubble().id === b.id} onClick={() => (applyBubble(b.id), bump())}>
+                {b.fill && <i className="bubble-dot" style={{ background: b.fill }} />}{b.label}
+              </button>
+            ))}
+          </div>
+        </div>
           </>
         )}
 
@@ -154,6 +181,7 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
           <>
         <h4 className="group-title">Sicherheit</h4>
         <div className="group">
+          <Row title="Sicherheits-Check" detail="Eine Seite, die zeigt, was bei dir schon gut ist und was noch offen ist." onClick={() => setSheet('check')} />
           <Row title="Dieses Gerät ist bestätigt" detail="Nachrichten gehen nur an Geräte, die mit dem Wiederherstellungsschlüssel bestätigt wurden. Deine Schlüssel sind verschlüsselt gesichert." />
         </div>
 
@@ -206,6 +234,24 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
         <p className="version">Version 0.2 · Prototyp</p>
       </div>
       {qr && <MyQrCode onClose={() => setQr(false)} />}
+      {sheet === 'storage' && <StorageSheet onClose={() => setSheet(null)} />}
+      {sheet === 'export' && <OpenExportSheet onClose={() => setSheet(null)} />}
+      {sheet === 'check' && (
+        <SecurityCheck
+          onClose={() => setSheet(null)}
+          checks={[
+            { title: 'App-Sperre mit Code', ok: hasPin(), must: true, hint: hasPin() ? 'Ohne Code ist auf diesem Gerät nichts lesbar.' : 'Einstellungen → Schutz auf diesem Gerät → App-Sperre.' },
+            { title: 'Inhalt beim App-Wechsel verbergen', ok: vault().cover, must: true, hint: vault().cover ? 'In der App-Übersicht ist nichts zu sehen.' : 'Einstellungen → Schutz auf diesem Gerät.' },
+            { title: 'Wiederherstellungsschlüssel', ok: true, must: true, hint: 'Dieses Gerät ist bestätigt. Bewahre den Schlüssel außerhalb des Handys auf, zum Beispiel auf Papier.' },
+            { title: 'Nur eigene Geräte angemeldet', ok: devices.length <= 3, must: true, hint: devices.length <= 1 ? 'Nur dieses Gerät ist angemeldet.' : `${devices.length} Geräte sind angemeldet. Prüfe die Liste unten und melde ab, was du nicht kennst.` },
+            { title: 'IP-Adresse bei Anrufen verbergen', ok: vault().hideCallIp !== false, must: true, hint: vault().hideCallIp !== false ? 'Dein Gegenüber sieht deine IP-Adresse nicht.' : 'Einstellungen → Privatsphäre.' },
+            { title: 'Notfall-Code', ok: hasPanicCode(), must: false, hint: hasPanicCode() ? 'Ein zweiter Code leert dieses Gerät.' : 'Freiwillig: ein Code, der das Gerät sofort leert.' },
+            { title: 'Entsperren mit Fingerabdruck oder Gesicht', ok: bioOn(), must: false, hint: bioOn() ? 'Eingeschaltet.' : 'Freiwillig: bequemer, der Code bleibt als Rückweg.' },
+            { title: 'Neue Chats löschen sich selbst', ok: (vault().defaultBurn ?? 0) > 0, must: false, hint: (vault().defaultBurn ?? 0) > 0 ? 'Eingeschaltet.' : 'Freiwillig: Einstellungen → Privatsphäre.' },
+            { title: 'Mitteilungen bei geschlossener App', ok: !vault().pushOn, must: false, hint: vault().pushOn ? 'Eingeschaltet. Der Mitteilungs-Dienst deines Geräts erfährt, dass etwas ankam, aber nie was oder von wem.' : 'Aus. Kein fremder Dienst erfährt, wann du Nachrichten bekommst.' },
+          ] satisfies Check[]}
+        />
+      )}
       {starred && <StarredSheet onClose={() => setStarred(false)} />}
       {skins && <SkinPicker onClose={() => setSkins(false)} />}
       {backdrop && <BackdropPicker onClose={() => setBackdrop(false)} />}

@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 import { EventStatus, EventType, RelationType } from './sdk';
 import { hasPin, unlock, updateVault, vault } from './vault';
 import { tryDecoy } from './decoy';
+import { playTone } from '../tones';
 import { ONCE_FIELD, OPENED_FIELD, POLL_FIELD, VOTE_FIELD, mutedNow, packActivity, parseActivity, relativeDay, splitExpiry, type Activity, type CallInfo } from '../shared';
 export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from '../shared';
 
@@ -357,6 +358,7 @@ function incoming(room: DemoRoom, sender: string, body: string): void {
     const n = vault().notify;
     const own = n.perChat[room.roomId] ?? {};
     if (n.enabled && !mutedNow(own)) banner(own.title || n.title || 'Erinnerung', own.body || n.body);
+    if (!mutedNow(own)) playTone(own.tone ?? n.tone, Boolean(n.vibrate));
   }
   bump();
 }
@@ -596,6 +598,7 @@ export async function openDirectChat(userId: string): Promise<string> {
   if (existing) return existing.roomId;
   if (!people.has(userId)) throw Object.assign(new Error('unknown'), { errcode: 'M_NOT_FOUND' });
   const room = new DemoRoom(`!dm${++seq}`, '', userId, [userId]);
+  room.expire = vault().defaultBurn ?? 0;
   rooms.push(room);
   bump();
   return room.roomId;
@@ -603,6 +606,7 @@ export async function openDirectChat(userId: string): Promise<string> {
 
 export async function createGroup(name: string, members: string[]): Promise<string> {
   const room = new DemoRoom(`!g${++seq}`, name, null, members.filter((m) => people.has(m)));
+  room.expire = vault().defaultBurn ?? 0;
   room.events.push(new Ev(EventType.RoomCreate, ME, {}, Date.now()));
   rooms.push(room);
   bump();
@@ -654,6 +658,9 @@ export async function pinMessage(room: any, eventId: string | null): Promise<voi
 export const loadUntil = async (room: any, eventId: string): Promise<boolean> => Boolean(room.findEventById(eventId));
 
 /** The preview never asks where you are. It hands out a spot by a lake instead. */
+export const eventAtDate = async (room: any, ts: number): Promise<string | null> =>
+  room.events.find((ev: any) => ev.getTs() >= ts && ev.getType() === EventType.RoomMessage)?.getId() ?? null;
+
 export const whereAmI = async (): Promise<{ lat: number; lon: number }> => ({ lat: 47.5596, lon: 10.7498 });
 
 export const isMarkedUnread = (room: any): boolean => room.markedUnread;

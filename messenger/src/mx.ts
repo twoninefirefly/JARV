@@ -32,6 +32,7 @@ import { tryDecoy } from './decoy';
 import { forget, forgetRoom, remember, searchEnabled, setSearchEnabled } from './search';
 import { disablePush, enablePush, tagFor as coverTag, pushActive, pushSupported, writeCovers, type CoverFile } from './push';
 import { currentSkin } from './skin';
+import { playTone } from './tones';
 export { pushActive, pushSupported } from './push';
 export { findMessages, indexSize, searchEnabled, type Hit } from './search';
 
@@ -362,6 +363,7 @@ async function start(session: Session, password?: string): Promise<void> {
     if (room) indexEvent(room, ev);
     if (room) onOpened(room, ev);
     if (!toStart && room) notify(ev, room);
+    if (!toStart && room) chime(ev, room);
   });
   // A message that arrives encrypted is only readable a moment later.
   client.on(MatrixEventEvent.Decrypted, (ev) => {
@@ -705,6 +707,10 @@ async function acceptInvite(roomId: string, inviteEvent?: MatrixEvent): Promise<
   }
 }
 
+/** New chats start self-deleting when that is the chosen default. */
+const burnState = (): { type: string; state_key: string; content: { ms: number } }[] =>
+  (vault().defaultBurn ?? 0) > 0 ? [{ type: 'de.kimbo.expire', state_key: '', content: { ms: vault().defaultBurn! } }] : [];
+
 export async function openDirectChat(userId: string): Promise<string> {
   const client = mx();
   for (const roomId of directMap()[userId] ?? []) {
@@ -715,7 +721,7 @@ export async function openDirectChat(userId: string): Promise<string> {
     is_direct: true,
     invite: [userId],
     preset: Preset.TrustedPrivateChat,
-    initial_state: [ENCRYPTION],
+    initial_state: [ENCRYPTION, ...burnState()],
   });
   await markDirect(userId, room_id);
   return room_id;
@@ -726,7 +732,7 @@ export async function createGroup(name: string, members: string[]): Promise<stri
     name,
     invite: members,
     preset: Preset.PrivateChat,
-    initial_state: [ENCRYPTION],
+    initial_state: [ENCRYPTION, ...burnState()],
   });
   return room_id;
 }
@@ -796,6 +802,24 @@ export async function loadUntil(room: Room, eventId: string): Promise<boolean> {
   }
   indexLoaded();
   return Boolean(room.findEventById(eventId));
+}
+
+/** The first message on or after a day, to jump there. Null when the chat has nothing that late. */
+export async function eventAtDate(room: Room, ts: number): Promise<string | null> {
+  try {
+    const found = await mx().timestampToEvent(room.roomId, ts, Direction.Forward);
+    if (!found?.event_id) return null;
+    // The server may point at a join or a setting; what is wanted is the first message from then on.
+    await loadUntil(room, found.event_id);
+    const direct = dmPartner(room) !== null;
+    const first = room.getLiveTimeline().getEvents().find((ev) => {
+      const type = ev.getType();
+      return ev.getTs() >= ts && (type === EventType.RoomMessage || type === EventType.RoomMessageEncrypted) && isVisibleEvent(ev, direct);
+    });
+    return first?.getId() ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Where this device is, asked once. Nothing is watched or sent by this alone. */
@@ -995,6 +1019,20 @@ export function isOnline(userId: string): boolean {
  * messenger. It shows the cover text chosen in the settings, or the one
  * assigned to that particular chat.
  */
+/** A short sound for a fresh message, unless its chat is open in front of you or muted. */
+const started = Date.now();
+function chime(ev: MatrixEvent, room: Room): void {
+  const type = ev.getType();
+  if (ev.getSender() === me() || (type !== EventType.RoomMessage && type !== EventType.RoomMessageEncrypted)) return;
+  // Only what arrives now; nothing that is merely being caught up on.
+  if (ev.getTs() < started || Date.now() - ev.getTs() > 60_000) return;
+  if (app.openRoomId === room.roomId && !document.hidden) return;
+  const prefs = vault().notify;
+  const own = prefs.perChat[room.roomId] ?? {};
+  if (mutedNow(own) || isArchived(room)) return;
+  playTone(own.tone ?? prefs.tone, Boolean(prefs.vibrate));
+}
+
 function notify(ev: MatrixEvent, room: Room): void {
   const prefs = vault().notify;
   if (!prefs.enabled || !document.hidden) return;

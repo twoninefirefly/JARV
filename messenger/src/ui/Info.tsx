@@ -4,6 +4,7 @@ import { EXPIRE_CHOICES, activityOf, app, bump, isArchived, isPinned, setArchive
 import { Avatar, Icon, Row, Sheet, Toggle } from './bits';
 import { MediaSheet, isLockedChat, setLockedChat } from './Extras';
 import { BackdropPicker } from './Security';
+import { DaySheet, ExportSheet } from './More';
 import { chatBackdrop } from '../backdrop';
 import { hasPin } from '../vault';
 import { PersonRow, roomAvatar, usePeople } from './ChatList';
@@ -40,6 +41,8 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
   const [confirm, setConfirm] = useState(false);
   const [media, setMedia] = useState(false);
   const [backdrop, setBackdrop] = useState(false);
+  const [day, setDay] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const [safety, setSafety] = useState<string | null>(null);
@@ -102,6 +105,8 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
 
       <div className="group">
         <Row title="Medien, Dateien, Links" detail="Alles, was in diesem Chat geteilt wurde, auf einer Seite." onClick={() => setMedia(true)} />
+        <Row title="Zu einem Tag springen" detail="Direkt zu den Nachrichten eines bestimmten Datums." onClick={() => setDay(true)} />
+        <Row title="Chat sichern" detail="Die Texte als Datei, verschlossen mit einem eigenen Passwort." onClick={() => setSaving(true)} />
         <Row title="Hintergrund für diesen Chat" detail={chatBackdrop(room.roomId)?.label ?? 'Wie überall'} onClick={() => setBackdrop(true)} />
         <Row
           title="Chat sperren"
@@ -154,6 +159,8 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
       </div>
       {adding && <AddMember room={room} onClose={() => setAdding(false)} />}
       {media && <MediaSheet room={room} onClose={() => setMedia(false)} onJump={() => (setMedia(false), onClose())} />}
+      {day && <DaySheet room={room} onClose={() => setDay(false)} onJump={() => (setDay(false), onClose())} />}
+      {saving && <ExportSheet room={room} onClose={() => setSaving(false)} />}
       {backdrop && <BackdropPicker roomId={room.roomId} onClose={() => setBackdrop(false)} />}
     </Sheet>
   );

@@ -5,7 +5,6 @@ import { applySkin } from './skin';
 import { applyTheme } from './theme';
 import { applyBackdrop } from './backdrop';
 import './styles.css';
-import './guilloche.css';
 
 applySkin();
 applyTheme();

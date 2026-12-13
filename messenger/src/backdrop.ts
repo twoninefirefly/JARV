@@ -15,6 +15,8 @@ const KEY = 'kimbo.backdrop';
 export const backdropImage = (b: Backdrop): string => (b.id === 'kein' ? '' : `/backdrops/${b.id}.webp`);
 export const backdropThumb = (b: Backdrop): string => (b.id === 'kein' ? '' : `/backdrops/${b.id}-mini.webp`);
 
+const HOME_PATTERN = '/backdrops/start.webp';
+
 let current: Backdrop = BACKDROPS[0];
 export const currentBackdrop = (): Backdrop => current;
 
@@ -34,6 +36,8 @@ export function applyBackdrop(id?: string): Backdrop {
   const root = document.documentElement;
   const src = backdropImage(current);
   root.dataset.backdrop = current.id;
+  // The engraved picture behind the home screen. An open chat never shows it.
+  root.style.setProperty('--home-pattern', `url("${HOME_PATTERN}")`);
   root.style.setProperty('--pattern', src ? `url("${src}")` : 'none');
   root.style.setProperty('--pattern-strength', String(current.strength));
   return current;

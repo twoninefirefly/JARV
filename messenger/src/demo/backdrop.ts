@@ -2,6 +2,7 @@
 import wellen from '../../public/backdrops/wellen.webp';
 import baender from '../../public/backdrops/baender.webp';
 import raster from '../../public/backdrops/raster.webp';
+import start from '../../public/backdrops/start.webp';
 import wellenMini from '../../public/backdrops/wellen-mini.webp';
 import baenderMini from '../../public/backdrops/baender-mini.webp';
 import rasterMini from '../../public/backdrops/raster-mini.webp';
@@ -29,6 +30,7 @@ export function applyBackdrop(id?: string): Backdrop {
   const root = document.documentElement;
   const src = backdropImage(current);
   root.dataset.backdrop = current.id;
+  root.style.setProperty('--home-pattern', `url("${start}")`);
   root.style.setProperty('--pattern', src ? `url("${src}")` : 'none');
   root.style.setProperty('--pattern-strength', String(current.strength));
   return current;

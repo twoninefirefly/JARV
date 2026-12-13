@@ -1067,13 +1067,15 @@ html[data-theme='pink'] body::before, html[data-theme='pink'] .pane-chat::before
 .row-title svg { vertical-align: -3px; margin-right: 4px; }
 @media (prefers-reduced-motion: reduce) { .msg.flash .bubble { animation-duration: 0.01s; } .poll-opt i { transition: none; } }
 
-/* ---- the engraved ornament of the first version, on the home screen only -----
-   It lies behind the chat list and the two settings tabs. An open chat, the
-   lock screen and the start-up plate stay plain. The ornament carries the
-   app's real name, so it never shows while the app is disguised. */
-html[data-skin='kimbo'][data-backdrop='schlicht'] .pane-list::before {
-  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: var(--gilt, var(--accent)); opacity: 0.11;
-  -webkit-mask: var(--guilloche) center / 232px repeat; mask: var(--guilloche) center / 232px repeat;
+/* ---- the engraved picture on the home screen only ---------------------------
+   It lies behind the chat list and the two settings tabs, the screen that
+   appears once the code is entered. An open chat, the lock screen and the
+   start-up plate stay plain. */
+html[data-backdrop='schlicht'] .pane-list::before {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: var(--home-pattern, none) center / cover; opacity: 0.6;
 }
-html[data-theme='creme'][data-skin='kimbo'][data-backdrop='schlicht'] .pane-list::before { background: #7a5a2a; opacity: 0.1; }
-html[data-theme='pink'][data-skin='kimbo'][data-backdrop='schlicht'] .pane-list::before { background: #ff5fa8; opacity: 0.13; }
+html[data-theme='gold'][data-backdrop='schlicht'] .pane-list::before { filter: sepia(0.6) saturate(1.6) hue-rotate(-14deg); }
+html[data-theme='midnight'][data-backdrop='schlicht'] .pane-list::before { filter: hue-rotate(185deg) saturate(1.1); }
+html[data-theme='pink'][data-backdrop='schlicht'] .pane-list::before { filter: sepia(0.7) saturate(2.2) hue-rotate(285deg); }
+html[data-theme='creme'][data-backdrop='schlicht'] .pane-list::before { filter: invert(1) sepia(0.5); mix-blend-mode: multiply; opacity: 0.5; }

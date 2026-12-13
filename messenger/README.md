@@ -47,7 +47,7 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Nachrichten merken (Stern), Liste im Reiter „Du“, bleibt nur auf dem Gerät
 - Eine Nachricht im Chat anpinnen (in Gruppen nur die Verwaltung)
 - Standort senden: ein einzelner Punkt, kein Live-Standort, keine eingebettete Karte
-- Auf dem Startbildschirm liegt wieder das gravierte Muster der ersten Fassung (nur beim Hintergrund „Schlicht“ und nie unter einer Tarnung, weil es den Namen trägt); offene Chats bleiben ruhig
+- Auf dem Startbildschirm (nach dem Entsperren) liegt das gravierte Wellenring-Muster, beim Hintergrund „Schlicht“; offene Chats bleiben ruhig
 - Nachrichten ohne Internet bleiben im Chat stehen und gehen von selbst raus, sobald wieder Verbindung da ist
 - Neutrales Erscheinungsbild: Name und Symbol der App wählbar (Notizen, Kalender, Wetter, Fitness, Musik, Sounds, Podcasts, Rechner; eigene Symbole, keine Kopien fremder Marken)
 - Sicherheitsnummer zum Abgleich mit dem Kontakt, Warnung bei geändertem Schlüssel

@@ -956,6 +956,7 @@ const handleRequest = async (req, res) => {
         upstream = await speak(TTS_FALLBACK)
       }
       if (!upstream.ok) {
+        console.warn(`[jarvis] stt failed: ${upstream.status}`)
         res.writeHead(upstream.status, cors)
         return res.end(await upstream.text())
       }
@@ -1045,12 +1046,17 @@ const handleRequest = async (req, res) => {
         body: form,
       })
       if (!upstream.ok) {
+        console.warn(`[jarvis] stt failed: ${upstream.status}`)
         res.writeHead(upstream.status, cors)
         return res.end(await upstream.text())
       }
       const data = await upstream.json()
+      const heard = (data.text ?? '').trim()
+      // Length only, never the words: enough to tell "nothing came back" from
+      // "the turn got lost after transcription" when he doesn't answer.
+      console.log(`[jarvis] stt ${Math.round(size / 1024)} KB → ${heard.length} Zeichen`)
       res.writeHead(200, { ...cors, 'content-type': 'application/json' })
-      return res.end(JSON.stringify({ text: (data.text ?? '').trim() }))
+      return res.end(JSON.stringify({ text: heard }))
     } catch (err) {
       res.writeHead(502, cors)
       return res.end(String(err?.message ?? err))

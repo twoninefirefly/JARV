@@ -350,7 +350,14 @@ export default function App() {
       const said = await h.finish()
       s.setCaption('')
       if (said) void respond(said)
-      else goDormant()
+      else {
+        // Going quiet without a word read as "he heard me and ignored me".
+        goDormant()
+        s.setError('Nichts verstanden – Leertaste halten, sprechen, dann loslassen.')
+        window.setTimeout(() => {
+          if (store.getState().error?.startsWith('Nichts verstanden')) store.getState().setError(null)
+        }, 4000)
+      }
     } catch (err) {
       s.setCaption('')
       s.setError(err instanceof Error ? err.message : 'Spracherkennung fehlgeschlagen.')

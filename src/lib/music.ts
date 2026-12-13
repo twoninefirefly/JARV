@@ -63,10 +63,10 @@ const LEVEL: Record<Cue, number> = {
    * 0.1 is the compromise that respects the ordering. The intro carries; the
    * track is present underneath it rather than beside it.
    */
-  ambient: 0.06,
+  ambient: 0.035,
   // Was 0.11, and under a spoken answer that read as "the music is too loud":
   // it is a texture to fill a tool's silence, not something to listen to.
-  work: 0.045,
+  work: 0.025,
 }
 
 /**
@@ -79,7 +79,7 @@ const want: Record<Cue, number> = { 'boot-music': 0, ambient: 0, work: 0 }
 
 let ducked = false
 /** How far the bed drops under the voice. */
-const DUCK = 0.2
+const DUCK = 0.12
 
 /**
  * Music off altogether — M toggles it, and the choice survives a reload. The

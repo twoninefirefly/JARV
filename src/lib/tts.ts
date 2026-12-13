@@ -377,6 +377,51 @@ if (typeof speechSynthesis !== 'undefined') {
  */
 let outCtx: AudioContext | null = null
 
+/**
+ * Where every sentence goes before the speakers: a gentle voice EQ.
+ *
+ * Straight out of the TTS the voice was bright and a little hard on laptop
+ * speakers — the presence band around 3 kHz and the sibilance above 6 kHz
+ * carried most of it. A soft cut there, a little warmth at the bottom, rumble
+ * removed and a light compressor to even out sentence-to-sentence loudness.
+ * Built once, shared by every sentence, like the context itself.
+ */
+let voiceBus: AudioNode | null = null
+
+function voiceChain(ctx: AudioContext): AudioNode {
+  if (voiceBus) return voiceBus
+  const hp = ctx.createBiquadFilter()
+  hp.type = 'highpass'
+  hp.frequency.value = 75
+  const warm = ctx.createBiquadFilter()
+  warm.type = 'lowshelf'
+  warm.frequency.value = 220
+  warm.gain.value = 2.5
+  const mud = ctx.createBiquadFilter()
+  mud.type = 'peaking'
+  mud.frequency.value = 450
+  mud.Q.value = 1
+  mud.gain.value = -1.5
+  const presence = ctx.createBiquadFilter()
+  presence.type = 'peaking'
+  presence.frequency.value = 3200
+  presence.Q.value = 1.2
+  presence.gain.value = -2.5
+  const air = ctx.createBiquadFilter()
+  air.type = 'highshelf'
+  air.frequency.value = 7000
+  air.gain.value = -3.5
+  const comp = ctx.createDynamicsCompressor()
+  comp.threshold.value = -20
+  comp.knee.value = 12
+  comp.ratio.value = 2.5
+  comp.attack.value = 0.01
+  comp.release.value = 0.2
+  hp.connect(warm).connect(mud).connect(presence).connect(air).connect(comp).connect(ctx.destination)
+  voiceBus = hp
+  return hp
+}
+
 function outputContext(): AudioContext | null {
   try {
     if (!outCtx) outCtx = new AudioContext()
@@ -702,7 +747,7 @@ export function createSpeaker(): Speaker {
           const analyser = ctx.createAnalyser()
           analyser.fftSize = 256
           ctx.createMediaElementSource(audio).connect(analyser)
-          analyser.connect(ctx.destination)
+          analyser.connect(voiceChain(ctx))
           const bins = new Uint8Array(analyser.frequencyBinCount)
           read = () => {
             analyser.getByteFrequencyData(bins as Uint8Array<ArrayBuffer>)

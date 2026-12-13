@@ -80,13 +80,26 @@ export async function youtubeCounts(handle) {
   return parseYoutube(html)
 }
 
+/**
+ * Only the page's accessibility labels are read — "3 subscribers, 37
+ * videos" on the channel header. Matching the words anywhere in the page
+ * picked up YouTube's own interface strings instead ("VIDEO_COUNT":
+ * {"case1":"1 video"…}) and reported every channel as having one video.
+ * A channel with no subscribers shows no subscriber label at all; that is
+ * reported as null ("nicht angezeigt"), not guessed as zero.
+ */
 export function parseYoutube(html) {
-  const sub = /"([\d.,]+\s*[KM]?)\s+subscribers?"/i.exec(html) ?? /([\d.,]+\s*[KM]?)\s+subscribers?/i.exec(html)
-  const vid = /"([\d.,]+\s*[KM]?)\s+videos?"/i.exec(html) ?? /([\d.,]+\s*[KM]?)\s+videos?\b/i.exec(html)
-  const noSubs = /"No subscribers"/i.test(html)
+  const labels = [...html.matchAll(/"accessibilityLabel":"([^"]{1,120})"/g)].map((m) => m[1])
+  const find = (re) => {
+    for (const l of labels) {
+      const m = re.exec(l)
+      if (m) return parseCount(m[1])
+    }
+    return null
+  }
   return {
-    subscribers: noSubs ? 0 : parseCount(sub?.[1]),
-    videos: parseCount(vid?.[1]),
+    subscribers: find(/(\d[\d.,]*\s*[KM]?)\s+subscribers?\b/i),
+    videos: find(/(\d[\d.,]*\s*[KM]?)\s+videos?\b/i),
   }
 }
 
@@ -149,17 +162,17 @@ export async function runStandCheck() {
   for (const ch of CHANNELS) {
     try {
       const c = await youtubeCounts(ch.handle)
-      const subs = c.subscribers ?? 'nicht lesbar'
+      const subs = c.subscribers ?? 'keine angezeigt'
       const vids = c.videos ?? 'nicht lesbar'
       lines.push(`- YouTube @${ch.handle}: ${subs} Abos, ${vids} Videos`)
       const before = previous.get(ch.handle)
-      if (before && c.subscribers !== null && c.videos !== null) {
+      if (before && c.videos !== null) {
         const parts = []
-        if (c.subscribers !== before.subscribers) parts.push(`Abos ${before.subscribers} → ${c.subscribers}`)
+        if (c.subscribers !== before.subscribers) parts.push(`Abos ${before.subscribers ?? 0} → ${c.subscribers ?? 0}`)
         if (c.videos !== before.videos) parts.push(`Videos ${before.videos} → ${c.videos}`)
         if (parts.length) changes.push({ section: ch.section, text: parts.join(', ') })
       }
-      if (c.subscribers !== null && c.videos !== null) previous.set(ch.handle, c)
+      if (c.videos !== null) previous.set(ch.handle, c)
     } catch (err) {
       lines.push(`- YouTube @${ch.handle}: nicht erreichbar (${err.message})`)
     }

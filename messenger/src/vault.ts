@@ -26,7 +26,11 @@ export type Vault = {
   cover: boolean;
   /** Send calls through the server's relay so the other side never sees this device's IP address. */
   hideCallIp?: boolean;
+  /** Messages marked to find again. Kept here only, so nobody else learns of them. */
+  stars?: Star[];
 };
+
+export type Star = { id: string; roomId: string; ts: number; sender: string; text: string; until?: number };
 
 const KEY = 'kimbo.vault';
 const FAILS = 'kimbo.vault.fails';

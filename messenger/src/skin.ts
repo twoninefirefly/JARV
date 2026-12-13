@@ -29,6 +29,8 @@ export function applySkin(id?: string): Skin {
   const skin = SKINS.find((s) => s.id === wanted) ?? SKINS[0];
   localStorage.setItem(KEY, skin.id);
   const set = (selector: string, attr: string, value: string): void => document.querySelector(selector)?.setAttribute(attr, value);
+  // The stylesheet needs to know, so nothing carrying the real name shows under a disguise.
+  document.documentElement.dataset.skin = skin.id;
   document.title = skin.name;
   set('link[rel="manifest"]', 'href', `/skins/${skin.id}/manifest.webmanifest`);
   set('link[rel="icon"]', 'href', skinIcon(skin));

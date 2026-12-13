@@ -8,7 +8,9 @@ export type Vault = {
   lockAfter: number;
   cover: boolean;
   hideCallIp?: boolean;
+  stars?: Star[];
 };
+export type Star = { id: string; roomId: string; ts: number; sender: string; text: string; until?: number };
 
 export const MAX_ATTEMPTS = 10;
 export const PIN_MIN = 6;

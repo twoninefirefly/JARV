@@ -8,6 +8,7 @@ import { ActivityEditor } from './Activity';
 import { THEMES, applyTheme, currentTheme } from '../theme';
 import { BackdropPicker, LockSettings, NotifySettings, SkinPicker } from './Security';
 import { currentSkin } from '../skin';
+import { StarredSheet, stars } from './Extras';
 import { currentBackdrop } from '../backdrop';
 import { QrCode } from '../qr';
 
@@ -36,6 +37,7 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
   const [skins, setSkins] = useState(false);
   const [backdrop, setBackdrop] = useState(false);
   const [qr, setQr] = useState(false);
+  const [starred, setStarred] = useState(false);
   const activity = activityOf(me());
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
   const ios = /iPhone|iPad/.test(navigator.userAgent);
@@ -86,6 +88,7 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
 
         <div className="group">
           <Row title="Aktivität" detail={activity ? `${activity.emoji} ${activity.text}` : 'Zeig den anderen, was du gerade machst.'} onClick={() => setActivityOpen(true)} />
+          <Row title={<><Icon.star /> Gemerkte Nachrichten</>} detail={stars().length ? `${stars().length} gemerkt. Nur auf diesem Gerät.` : 'Halte eine Nachricht gedrückt und wähle „Merken“.'} onClick={() => setStarred(true)} />
           <Row title={<><Icon.qr /> Mein QR-Code</>} detail="Zum Abfotografieren, damit dich jemand ohne Abtippen findet." onClick={() => setQr(true)} />
         </div>
           </>
@@ -190,6 +193,7 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
         <p className="version">Version 0.2 · Prototyp</p>
       </div>
       {qr && <MyQrCode onClose={() => setQr(false)} />}
+      {starred && <StarredSheet onClose={() => setStarred(false)} />}
       {skins && <SkinPicker onClose={() => setSkins(false)} />}
       {backdrop && <BackdropPicker onClose={() => setBackdrop(false)} />}
       {activityOpen && <ActivityEditor onClose={() => setActivityOpen(false)} />}

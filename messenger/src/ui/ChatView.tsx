@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Direction, EventStatus, EventType, RelationType, type MatrixEvent, type Room } from 'matrix-js-sdk';
-import { EXPIRE_FIELD, acceptIdentity, activityOf, bump, changedIdentities, clock, dayLabel, dmPartner, expireMs, expiresAt, isVisibleEvent, markRead, me, mx, indexLoaded, offline, presenceLine, startCall, useApp, waitingCount } from '../mx';
+import { EXPIRE_FIELD, acceptIdentity, activityOf, app, bump, loadUntil, mayPin, pinMessage, pinnedMessage, whereAmI, changedIdentities, clock, dayLabel, dmPartner, expireMs, expiresAt, isVisibleEvent, markRead, me, mx, indexLoaded, offline, presenceLine, startCall, useApp, waitingCount } from '../mx';
 import { decryptedUrl, uploadEncrypted, useUrl, type EncryptedFile } from '../media';
 import { Avatar, Icon, Ticks, colorFor } from './bits';
 import { roomAvatar, senderName, summarize, systemLine, tickState } from './ChatList';
@@ -9,6 +9,8 @@ import { ChatInfo } from './Info';
 import { ActivityLine } from './Activity';
 import { EmojiPicker } from './Emoji';
 import { Sheet } from './bits';
+import { POLL_FIELD, type Poll } from '../shared';
+import { LocationBody, PinnedBanner, PollBody, PollSheet, ReadBySheet, collectVotes, isStarred, parseGeo, pollOf, toggleStar, type Votes } from './Extras';
 
 const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const drafts = new Map<string, string>();
@@ -38,6 +40,54 @@ export function ChatView({ room }: { room: Room }) {
   const [editing, setEditing] = useState<MatrixEvent | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [viewer, setViewer] = useState<string | null>(null);
+  const [toast, setToast] = useState('');
+  const votes = collectVotes(room.getLiveTimeline().getEvents());
+
+  // Where the unread messages began when this chat was opened. Fixed from then
+  // on, so the line does not wander while reading.
+  const [newFrom] = useState<string | null>(() => {
+    let n = room.getUnreadNotificationCount() || 0;
+    let id: string | null = null;
+    for (let i = all.length - 1; i >= 0 && n > 0; i--) {
+      const ev = all[i];
+      if (!isMessage(ev)) continue;
+      if (ev.getSender() === me()) break;
+      id = ev.getId() ?? null;
+      n--;
+    }
+    return id;
+  });
+
+  // Asked to show one particular message: load it if needed, scroll to it, light it up.
+  const jump = app.jump?.roomId === room.roomId ? app.jump.eventId : null;
+  const alive = useRef(true);
+  useEffect(() => () => void (alive.current = false), []);
+  useEffect(() => {
+    if (!jump) return;
+    app.jump = null;
+    void (async () => {
+      const found = await loadUntil(room, jump);
+      if (!alive.current) return;
+      const list = room.getLiveTimeline().getEvents().filter((ev) => isVisibleEvent(ev, partner !== null));
+      const at = list.findIndex((ev) => ev.getId() === jump);
+      if (!found || at < 0) {
+        setToast('Diese Nachricht gibt es nicht mehr.');
+        setTimeout(() => alive.current && setToast(''), 2600);
+        return;
+      }
+      stick.current = false;
+      setShown((n) => Math.max(n, list.length - at + 20));
+      bump();
+      setTimeout(() => {
+        const el = content.current?.querySelector(`[data-id="${CSS.escape(jump)}"]`);
+        if (!el) return;
+        el.scrollIntoView({ block: 'center' });
+        el.classList.add('flash');
+        setTimeout(() => el.classList.remove('flash'), 1900);
+      }, 140);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jump]);
 
   const version = useApp();
   const [changed, setChanged] = useState<string[]>([]);
@@ -87,6 +137,12 @@ export function ChatView({ room }: { room: Room }) {
     ro.observe(content.current!);
     ro.observe(el);
     if (el.scrollHeight <= el.clientHeight + 40) void loadOlder();
+    // With more unread messages than fit on the screen, reading starts at the first of them.
+    const line = content.current!.querySelector<HTMLElement>('.new-line');
+    if (line && !app.jump && line.offsetTop < el.scrollHeight - el.clientHeight) {
+      stick.current = false;
+      el.scrollTop = Math.max(0, line.offsetTop - 70);
+    }
     return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -127,6 +183,7 @@ export function ChatView({ room }: { room: Room }) {
       if (line) rows.push(<div className="sys" key={key}><span>{line}</span></div>);
       return;
     }
+    if (newFrom && ev.getId() === newFrom) rows.push(<div className="new-line" key="new"><span>Neue Nachrichten</span></div>);
     const mine = ev.getSender() === me();
     const first = newDay || !prev || !isMessage(prev) || prev.getSender() !== ev.getSender();
     const lastOfRun = !next || !isMessage(next) || next.getSender() !== ev.getSender() || dayLabel(next.getTs()) !== dayLabel(ev.getTs());
@@ -139,8 +196,13 @@ export function ChatView({ room }: { room: Room }) {
         first={first}
         last={lastOfRun}
         group={!partner}
+        votes={votes}
         onMenu={(x, y) => setMenu({ ev, x, y })}
         onView={setViewer}
+        onReply={() => {
+          setEditing(null);
+          setReply(ev);
+        }}
       />,
     );
   });
@@ -174,6 +236,8 @@ export function ChatView({ room }: { room: Room }) {
           <button className="secondary" onClick={() => void Promise.all(changed.map(acceptIdentity)).then(() => setChanged([]))}>Verstanden</button>
         </div>
       )}
+      <PinnedBanner room={room} />
+      {toast && <div className="chat-toast" role="status">{toast}</div>}
       <div className="messages" ref={scroller} onScroll={onScroll}>
         <div className="messages-inner" ref={content}>
           <div className="e2e-note"><Icon.lock /> Nachrichten sind Ende-zu-Ende-verschlüsselt. Nur die Teilnehmenden können sie lesen.</div>
@@ -226,11 +290,14 @@ function isMessage(ev: MatrixEvent): boolean {
 
 // ---- one message -----------------------------------------------------------
 
-function Message({ room, ev, mine, first, last, group, onMenu, onView }: {
-  room: Room; ev: MatrixEvent; mine: boolean; first: boolean; last: boolean; group: boolean;
-  onMenu: (x: number, y: number) => void; onView: (url: string) => void;
+function Message({ room, ev, mine, first, last, group, votes, onMenu, onView, onReply }: {
+  room: Room; ev: MatrixEvent; mine: boolean; first: boolean; last: boolean; group: boolean; votes: Votes;
+  onMenu: (x: number, y: number) => void; onView: (url: string) => void; onReply: () => void;
 }) {
   const press = useRef<number>(0);
+  // A drag to the right answers the message, the way thumbs expect it.
+  const drag = useRef({ x: 0, y: 0, dx: 0, on: false });
+  const canReply = Boolean(ev.getId()?.startsWith('$')) && !ev.status && !ev.isRedacted();
   const c = ev.getContent();
   const deleted = ev.isRedacted();
   const media = !deleted && (c.msgtype === 'm.image' || c.msgtype === 'm.video');
@@ -241,7 +308,7 @@ function Message({ room, ev, mine, first, last, group, onMenu, onView }: {
     : room.relations.getChildEventsForEvent(ev.getId()!, RelationType.Annotation, EventType.Reaction)?.getSortedAnnotationsByKey() ?? [];
 
   return (
-    <div className={`msg ${mine ? 'mine' : 'theirs'} ${first ? 'first' : ''} ${last ? 'last' : ''}`}>
+    <div className={`msg ${mine ? 'mine' : 'theirs'} ${first ? 'first' : ''} ${last ? 'last' : ''}`} data-id={ev.getId()}>
       {group && !mine && <span className="msg-avatar">{last && <Avatar id={sender} name={senderName(room, sender)} mxc={room.getMember(sender)?.getMxcAvatarUrl()} size={28} />}</span>}
       <div className="msg-col">
         <div
@@ -253,10 +320,30 @@ function Message({ room, ev, mine, first, last, group, onMenu, onView }: {
           onTouchStart={(e) => {
             const t = e.touches[0];
             const { clientX, clientY } = t;
+            drag.current = { x: clientX, y: clientY, dx: 0, on: false };
             press.current = window.setTimeout(() => onMenu(clientX, clientY), 420);
           }}
-          onTouchMove={() => clearTimeout(press.current)}
-          onTouchEnd={() => clearTimeout(press.current)}
+          onTouchMove={(e) => {
+            clearTimeout(press.current);
+            if (!canReply) return;
+            const d = drag.current;
+            const dx = e.touches[0].clientX - d.x;
+            const dy = e.touches[0].clientY - d.y;
+            if (!d.on && dx > 14 && dx > Math.abs(dy) * 1.6) d.on = true;
+            if (!d.on) return;
+            d.dx = dx;
+            e.currentTarget.style.transition = 'none';
+            e.currentTarget.style.transform = `translateX(${Math.max(0, Math.min(dx, 84)) * 0.8}px)`;
+          }}
+          onTouchEnd={(e) => {
+            clearTimeout(press.current);
+            const d = drag.current;
+            if (!d.on) return;
+            e.currentTarget.style.transition = 'transform .18s ease-out';
+            e.currentTarget.style.transform = '';
+            if (d.dx > 58) onReply();
+            d.on = false;
+          }}
         >
           {group && !mine && first && <span className="msg-sender" style={{ color: colorFor(sender) }}>{senderName(room, sender)}</span>}
           {replyTo && (
@@ -265,8 +352,9 @@ function Message({ room, ev, mine, first, last, group, onMenu, onView }: {
               <span>{summarize(room, replyTo)}</span>
             </span>
           )}
-          <Body ev={ev} onView={onView} />
+          <Body room={room} ev={ev} votes={votes} onView={onView} />
           <span className="meta">
+            {!deleted && isStarred(ev.getId()) && <span className="starred" title="Gemerkt"><Icon.star /></span>}
             {!deleted && ev.replacingEventId() && <span>bearbeitet</span>}
             {!deleted && expiresAt(ev) > 0 && <span className="burns" title="Diese Nachricht löscht sich selbst"><Icon.timer />{leftOver(expiresAt(ev))}</span>}
             <span>{clock(ev.getTs())}</span>
@@ -311,7 +399,7 @@ async function toggleReaction(room: Room, ev: MatrixEvent, key: string): Promise
   bump();
 }
 
-function Body({ ev, onView }: { ev: MatrixEvent; onView: (url: string) => void }) {
+function Body({ room, ev, votes, onView }: { room: Room; ev: MatrixEvent; votes: Votes; onView: (url: string) => void }) {
   if (ev.isRedacted()) return <span className="muted-text">Diese Nachricht wurde gelöscht</span>;
   if (ev.getType() === EventType.RoomMessageEncrypted) {
     return <span className="muted-text">{ev.isDecryptionFailure() ? 'Diese Nachricht kann auf diesem Gerät nicht entschlüsselt werden' : 'Wird entschlüsselt …'}</span>;
@@ -323,9 +411,24 @@ function Body({ ev, onView }: { ev: MatrixEvent; onView: (url: string) => void }
   if (file && c.msgtype === 'm.video') return <VideoBody file={file} mimetype={mimetype} />;
   if (file && c.msgtype === 'm.audio') return <AudioBody file={file} mimetype={mimetype} duration={Number(c.info?.duration) || 0} />;
   if (file) return <FileBody file={file} name={String(c.body ?? 'Datei')} size={Number(c.info?.size) || 0} />;
+  const poll = pollOf(ev);
+  if (poll) return <PollBody room={room} ev={ev} poll={poll} votes={votes} />;
+  const place = c.msgtype === 'm.location' ? parseGeo(c.geo_uri) : null;
+  if (place) return <LocationBody at={place} />;
   const text = String(c.body ?? '');
   const big = /^(\p{Extended_Pictographic}️?‍?){1,3}$/u.test(text.trim());
-  return <span className={`text ${big ? 'big' : ''}`}>{linkify(text)}</span>;
+  return <span className={`text ${big ? 'big' : ''}`}>{withMentions(room, c['m.mentions']?.user_ids, text)}</span>;
+}
+
+/** Names called out with an @ stand out; the one meant for me most of all. */
+function withMentions(room: Room, ids: unknown, text: string): ReactNode[] {
+  if (!Array.isArray(ids) || ids.length === 0) return linkify(text);
+  const names = new Map<string, string>();
+  for (const id of ids.slice(0, 50)) names.set(`@${senderName(room, String(id))}`, String(id));
+  const escaped = [...names.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return text.split(new RegExp(`(${escaped.join('|')})`, 'g')).flatMap((part, i) =>
+    i % 2 ? [<b key={`m${i}`} className={`mention ${names.get(part) === me() ? 'me' : ''}`}>{part}</b>] : linkify(part).map((n, j) => (typeof n === 'string' ? n : <span key={`l${i}-${j}`}>{n}</span>)),
+  );
 }
 
 /** Plain text only. Links are the one thing that becomes clickable. */
@@ -483,11 +586,15 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; men
   const { ev } = menu;
   const [more, setMore] = useState(false);
   const [forwarding, setForwarding] = useState(false);
+  const [readBy, setReadBy] = useState(false);
   const mine = ev.getSender() === me();
   const c = ev.getContent();
   const sent = Boolean(ev.getId()?.startsWith('$')) && !ev.status;
   const failed = ev.status === EventStatus.NOT_SENT;
-  const isText = ev.getType() === EventType.RoomMessage && (c.msgtype === 'm.text' || !c.msgtype) && !ev.isRedacted();
+  const isPoll = Boolean(c[POLL_FIELD]);
+  const isText = ev.getType() === EventType.RoomMessage && (c.msgtype === 'm.text' || !c.msgtype) && !ev.isRedacted() && !isPoll;
+  const live = sent && !ev.isRedacted();
+  const pinnedHere = pinnedMessage(room) === ev.getId();
   // In a group, admins may remove anyone's message; in a one-to-one chat only your own.
   const canDelete = sent && !ev.isRedacted() && (mine || (!dmPartner(room) && room.currentState.maySendRedactionForEvent(ev, me())));
   const run = (f: () => unknown) => () => {
@@ -502,8 +609,9 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; men
     );
   }
   if (forwarding) return <ForwardSheet from={room} ev={ev} onClose={onClose} />;
+  if (readBy) return <ReadBySheet room={room} ev={ev} onClose={onClose} />;
   const left = Math.min(Math.max(12, menu.x - 130), window.innerWidth - 302);
-  const top = Math.min(Math.max(12, menu.y - 60), window.innerHeight - 330);
+  const top = Math.max(12, Math.min(menu.y - 60, window.innerHeight - 480));
   return (
     <div className="menu-backdrop" onClick={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())}>
       <div className="menu-wrap" style={{ left, top }} onClick={(e) => e.stopPropagation()}>
@@ -515,7 +623,10 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; men
         )}
         <div className="menu glass" role="menu">
           {sent && !ev.isRedacted() && <button role="menuitem" onClick={run(onReply)}>Antworten</button>}
-          {sent && !ev.isRedacted() && <button role="menuitem" onClick={() => setForwarding(true)}>Weiterleiten</button>}
+          {live && !isPoll && <button role="menuitem" onClick={() => setForwarding(true)}>Weiterleiten</button>}
+          {live && <button role="menuitem" onClick={run(() => toggleStar(room, ev))}>{isStarred(ev.getId()) ? 'Nicht mehr merken' : 'Merken'}</button>}
+          {live && mayPin(room) && <button role="menuitem" onClick={run(() => pinMessage(room, pinnedHere ? null : ev.getId()!))}>{pinnedHere ? 'Nicht mehr anpinnen' : 'Im Chat anpinnen'}</button>}
+          {live && mine && !dmPartner(room) && <button role="menuitem" onClick={() => setReadBy(true)}>Gelesen von …</button>}
           {isText && <button role="menuitem" onClick={run(() => navigator.clipboard?.writeText(String(c.body ?? '')))}>Kopieren</button>}
           {isText && mine && sent && <button role="menuitem" onClick={run(onEdit)}>Bearbeiten</button>}
           {failed && <button role="menuitem" onClick={run(() => mx().resendEvent(ev, room))}>Erneut senden</button>}
@@ -575,6 +686,44 @@ function ForwardSheet({ from, ev, onClose }: { from: Room; ev: MatrixEvent; onCl
   );
 }
 
+// ---- files picked without a connection --------------------------------------
+// A file has to be uploaded before it can be sent. Picked without a line, it is
+// kept here and goes out by itself once the connection is back. It lives in
+// this open page only: closing the app before then loses it.
+
+type Parked = { roomId: string; blob: Blob; name: string; extra?: Record<string, unknown>; patchInfo?: Record<string, unknown> };
+const parked: Parked[] = [];
+let flushing = false;
+
+async function deliverFile(room: Room, p: Omit<Parked, 'roomId'>): Promise<void> {
+  const content = await uploadEncrypted(p.blob, p.name, p.extra);
+  if (p.patchInfo) Object.assign(content.info as object, p.patchInfo);
+  const ttl = expireMs(room);
+  if (ttl > 0) (content as Record<string, unknown>)[EXPIRE_FIELD] = ttl;
+  await mx().sendMessage(room.roomId, content as any);
+}
+
+async function flushParked(): Promise<void> {
+  if (flushing || parked.length === 0 || offline()) return;
+  flushing = true;
+  try {
+    while (parked.length > 0) {
+      const next = parked[0];
+      const room = app.client ? mx().getRoom(next.roomId) : null;
+      if (room) await deliverFile(room, next);
+      parked.shift();
+      bump();
+    }
+  } catch {
+    // Still no luck: it stays first in line for the next attempt.
+  } finally {
+    flushing = false;
+  }
+}
+
+window.addEventListener('online', () => void flushParked());
+window.setInterval(() => void flushParked(), 8000);
+
 // ---- composer --------------------------------------------------------------
 
 function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixEvent | null; editing: MatrixEvent | null; onDone: () => void }) {
@@ -584,6 +733,12 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
   const [error, setError] = useState('');
   const [recording, setRecording] = useState<{ since: number } | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [attach, setAttach] = useState<false | 'menu' | 'poll' | 'place'>(false);
+  const [locating, setLocating] = useState(false);
+  const [caret, setCaret] = useState(0);
+  // People called by name in the text being written: "@Name" → who is meant.
+  const called = useRef(new Map<string, string>());
+  const wantCaret = useRef<number | null>(null);
   const [, tick] = useState(0);
   const area = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -598,6 +753,11 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
   useEffect(() => {
     drafts.set(room.roomId, editing ? '' : text);
     const el = area.current;
+    if (el && wantCaret.current !== null) {
+      el.focus();
+      el.setSelectionRange(wantCaret.current, wantCaret.current);
+      wantCaret.current = null;
+    }
     if (el) {
       el.style.height = 'auto';
       el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
@@ -642,6 +802,9 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
     } else if (reply) {
       content['m.relates_to'] = { 'm.in_reply_to': { event_id: reply.getId() } };
     }
+    const meant = [...called.current].filter(([name]) => body.includes(name)).map(([, id]) => id);
+    if (meant.length > 0 && !editing) content['m.mentions'] = { user_ids: [...new Set(meant)] };
+    called.current.clear();
     const ttl = expireMs(room);
     if (ttl > 0 && !editing) content[EXPIRE_FIELD] = ttl;
     setText('');
@@ -652,21 +815,19 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
   };
 
   const sendFile = async (blob: Blob, name: string, extra?: Record<string, unknown>, patchInfo?: Record<string, unknown>) => {
-    // A file has to be uploaded before it can be sent, and that needs a line.
-    // Text waits in the chat until the connection is back; a file cannot.
+    // Without a line the file is kept and goes out by itself later.
     if (offline()) {
-      setError('Ohne Verbindung lassen sich keine Dateien senden. Text wartet und geht später raus.');
+      parked.push({ roomId: room.roomId, blob, name, extra, patchInfo });
+      setError('');
+      onDone();
+      bump();
       return;
     }
     setUploads((n) => n + 1);
     setError('');
     try {
-      const content = await uploadEncrypted(blob, name, extra);
-      if (patchInfo) Object.assign(content.info as object, patchInfo);
-      const ttl = expireMs(room);
-      if (ttl > 0) (content as Record<string, unknown>)[EXPIRE_FIELD] = ttl;
       onDone();
-      await mx().sendMessage(room.roomId, content as any);
+      await deliverFile(room, { blob, name, extra, patchInfo });
     } catch (e) {
       setError(e instanceof Error && /50 MB|Foto/.test(e.message) ? e.message : 'Senden fehlgeschlagen. Versuch es nochmal.');
     } finally {
@@ -713,6 +874,49 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
     requestAnimationFrame(() => el?.setSelectionRange(at[0] + emoji.length, at[0] + emoji.length));
   };
 
+  const sendExtra = (content: Record<string, unknown>) => {
+    const ttl = expireMs(room);
+    if (ttl > 0) content[EXPIRE_FIELD] = ttl;
+    setAttach(false);
+    onDone();
+    void mx().sendMessage(room.roomId, content as any).catch(() => bump());
+  };
+
+  const sendPoll = (poll: Poll) =>
+    sendExtra({ msgtype: 'm.text', body: `Umfrage: ${poll.question}\n${poll.options.map((o) => `• ${o.text}`).join('\n')}`, [POLL_FIELD]: poll });
+
+  const sendPlace = async () => {
+    setLocating(true);
+    setError('');
+    try {
+      const at = await whereAmI();
+      sendExtra({ msgtype: 'm.location', body: 'Standort', geo_uri: `geo:${at.lat.toFixed(6)},${at.lon.toFixed(6)}` });
+    } catch {
+      setAttach(false);
+      setError('Der Standort ist nicht verfügbar. Erlaube ihn für diese App in den Einstellungen deines Geräts.');
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  // In a group, typing "@" offers the members by name.
+  const group = dmPartner(room) === null;
+  const asking = group && !editing ? /(^|\s)@([^\s@]{0,30})$/.exec(text.slice(0, caret)) : null;
+  const offers = asking
+    ? room.getJoinedMembers().filter((m) => m.userId !== me() && m.name.toLowerCase().includes(asking[2].toLowerCase())).slice(0, 6)
+    : [];
+  const call = (userId: string, name: string) => {
+    const from = caret - asking![2].length - 1;
+    const tag = `@${name}`;
+    called.current.set(tag, userId);
+    const next = `${text.slice(0, from)}${tag} ${text.slice(caret)}`;
+    setText(next);
+    const at = from + tag.length + 1;
+    setCaret(at);
+    wantCaret.current = at;
+  };
+
+  const waitingFiles = parked.filter((f) => f.roomId === room.roomId).length;
   const coarse = matchMedia('(pointer: coarse)').matches;
   const context = editing ?? reply;
 
@@ -728,7 +932,40 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
         }}
       />
     )}
+    {attach === 'poll' && <PollSheet onClose={() => setAttach(false)} onSend={sendPoll} />}
+    {attach === 'place' && (
+      <Sheet title="Standort senden" onClose={() => setAttach(false)}>
+        <p className="lead">
+          Es geht genau ein Punkt in diesen Chat: wo du jetzt gerade bist. Danach wird nichts weiter verfolgt, es gibt keinen Live-Standort.
+          Der Punkt ist verschlüsselt wie jede Nachricht.
+        </p>
+        <button className="primary" disabled={locating} onClick={() => void sendPlace()}>{locating ? 'Standort wird bestimmt …' : 'Jetzt senden'}</button>
+        <p className="hint">Wer später auf „In Karten öffnen“ tippt, ruft eine Karte im Internet auf. Der Kartenanbieter erfährt dann die Stelle, aber nicht, von wem sie kommt.</p>
+      </Sheet>
+    )}
     <footer className="composer glass">
+      {offers.length > 0 && (
+        <div className="mention-list" role="listbox" aria-label="Person erwähnen">
+          {offers.map((m) => (
+            <button key={m.userId} role="option" aria-selected="false" onMouseDown={(e) => e.preventDefault()} onClick={() => call(m.userId, m.name)}>
+              <Avatar id={m.userId} name={m.name} mxc={m.getMxcAvatarUrl()} size={28} />
+              <span>{m.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {attach === 'menu' && (
+        <div className="attach-menu" role="menu">
+          <button role="menuitem" onClick={() => { setAttach(false); picker.current?.click(); }}><Icon.file /><span>Foto oder Datei</span></button>
+          <button role="menuitem" onClick={() => setAttach('poll')}><Icon.poll /><span>Umfrage</span></button>
+          <button role="menuitem" onClick={() => setAttach('place')}><Icon.place /><span>Standort</span></button>
+        </div>
+      )}
+      {waitingFiles > 0 && (
+        <div className="composer-note">
+          {waitingFiles === 1 ? '1 Datei wartet' : `${waitingFiles} Dateien warten`} auf die Verbindung und {waitingFiles === 1 ? 'geht' : 'gehen'} dann von selbst raus. Lass die App so lange offen.
+        </div>
+      )}
       {context && (
         <div className="composer-context">
           <span className="quote">
@@ -747,7 +984,7 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
         </div>
       ) : (
         <div className="composer-row">
-          <button className="round-btn" aria-label="Datei anhängen" onClick={() => picker.current?.click()}><Icon.plus /></button>
+          <button className={`round-btn ${attach === 'menu' ? 'tinted' : ''}`} aria-label="Anhängen" aria-expanded={attach === 'menu'} onClick={() => setAttach(attach === 'menu' ? false : 'menu')}><Icon.plus /></button>
           <input
             ref={picker}
             type="file"
@@ -767,8 +1004,10 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
             aria-label="Nachricht"
             onChange={(e) => {
               setText(e.target.value);
+              setCaret(e.target.selectionStart ?? e.target.value.length);
               typingNow(e.target.value);
             }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !coarse && !e.nativeEvent.isComposing) {
                 e.preventDefault();

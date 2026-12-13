@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Room } from 'matrix-js-sdk';
-import { EXPIRE_CHOICES, activityOf, app, bump, dmPartner, expireLabel, expireMs, me, mx, presenceLine, safetyNumber, setExpireMs, toUserId, useApp } from '../mx';
+import { EXPIRE_CHOICES, activityOf, app, bump, isArchived, isPinned, setArchived, setPinned, dmPartner, expireLabel, expireMs, me, mx, presenceLine, safetyNumber, setExpireMs, toUserId, useApp } from '../mx';
 import { Avatar, Icon, Row, Sheet } from './bits';
 import { PersonRow, roomAvatar, usePeople } from './ChatList';
 import { ActivityLine } from './Activity';
@@ -96,6 +96,10 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
       <Disappearing room={room} />
 
       <ChatNotify roomId={room.roomId} />
+      <div className="group">
+        {!isArchived(room) && <Row title={isPinned(room) ? 'Nicht mehr anheften' : 'Oben anheften'} detail="Hält diesen Chat ganz oben in deiner Liste." onClick={() => guard(setPinned(room, !isPinned(room)))} />}
+        <Row title={isArchived(room) ? 'Aus dem Archiv holen' : 'Archivieren'} detail="Nur für dich. Die anderen merken davon nichts." onClick={() => guard(setArchived(room, !isArchived(room)))} />
+      </div>
 
       {!partner && (
         <>

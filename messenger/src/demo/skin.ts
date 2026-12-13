@@ -45,6 +45,7 @@ export function applySkin(id?: string): Skin {
   } catch {
     // no storage in a sandboxed viewer
   }
+  document.documentElement.dataset.skin = current.id;
   const set = (selector: string, attr: string, value: string): void => document.querySelector(selector)?.setAttribute(attr, value);
   if (document.querySelector('link[rel="apple-touch-icon"]')) {
     document.title = current.name;

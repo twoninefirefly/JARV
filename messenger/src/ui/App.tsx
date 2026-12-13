@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { app, bump, chatRooms, me, mx, openDirectChat, toUserId, useApp } from '../mx';
+import { app, bump, chatRooms, isArchived, me, mx, openDirectChat, toUserId, useApp } from '../mx';
 import { Auth, RecoveryEnter, RecoverySetup, RecoveryShow } from './Auth';
 import { ChatList } from './ChatList';
 import { ChatView } from './ChatView';
@@ -91,7 +91,7 @@ export function App() {
 
   const room = app.openRoomId ? mx().getRoom(app.openRoomId) : null;
   const self = mx().getUser(me());
-  const unread = chatRooms().reduce((n, r) => n + (r.getUnreadNotificationCount() || 0), 0);
+  const unread = chatRooms().filter((r) => !isArchived(r)).reduce((n, r) => n + (r.getUnreadNotificationCount() || 0), 0);
   return (
     <div className={`shell ${room ? 'has-chat' : ''}`}>
       <aside className="pane-list">

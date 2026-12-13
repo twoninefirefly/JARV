@@ -91,3 +91,9 @@ export type CallInfo = {
   /** Why it ended, in words for the screen. */
   note?: string;
 };
+
+/** A poll travels as an ordinary encrypted message with this extra part. */
+export const POLL_FIELD = 'de.kimbo.poll';
+/** A vote is a message of its own that points at the poll and is never shown as a bubble. */
+export const VOTE_FIELD = 'de.kimbo.vote';
+export type Poll = { question: string; options: { id: string; text: string }[] };

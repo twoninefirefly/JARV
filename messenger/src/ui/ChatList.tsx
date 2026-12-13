@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EventStatus, EventType, type MatrixEvent, type Room } from 'matrix-js-sdk';
-import { app, chatRooms, clock, createGroup, dayLabel, dmPartner, findMessages, isOnline, lastVisibleEvent, me, mx, openDirectChat, searchEnabled, toUserId, useApp, waitingToSend, type Hit } from '../mx';
-import { Avatar, Icon, Sheet, Ticks } from './bits';
+import { app, chatRooms, clock, createGroup, dayLabel, dmPartner, findMessages, isArchived, isOnline, isPinned, markRead, setArchived, setPinned, lastVisibleEvent, me, mx, openDirectChat, searchEnabled, toUserId, useApp, waitingToSend, type Hit } from '../mx';
+import { Avatar, Icon, Row, Sheet, Ticks } from './bits';
+import { POLL_FIELD } from '../shared';
+import { jumpTo } from './Extras';
 import { currentTheme, nextTheme } from '../theme';
 import { openChat } from './App';
 import { Lobby } from './Activity';
@@ -38,7 +40,8 @@ export function summarize(room: Room, ev: MatrixEvent): string {
       case 'm.video': return 'Video';
       case 'm.audio': return c['org.matrix.msc3245.voice'] ? 'Sprachnachricht' : 'Audio';
       case 'm.file': return `Datei: ${c.body ?? ''}`;
-      default: return String(c.body ?? '');
+      case 'm.location': return 'Standort';
+      default: return c[POLL_FIELD]?.question ? `Umfrage: ${c[POLL_FIELD].question}` : String(c.body ?? '');
     }
   }
   return systemLine(room, ev);
@@ -72,7 +75,22 @@ function listTime(ts: number): string {
   return label === 'Heute' ? clock(ts) : label;
 }
 
-function ChatRow({ room }: { room: Room }) {
+/** True when one of the unread messages calls me by name. */
+function calledMe(room: Room, unread: number): boolean {
+  const events = room.getLiveTimeline().getEvents();
+  for (let i = events.length - 1, left = unread; i >= 0 && left > 0; i--) {
+    const ev = events[i];
+    if (ev.getType() !== EventType.RoomMessage || ev.getSender() === me()) continue;
+    left--;
+    const ids = ev.getContent()['m.mentions']?.user_ids;
+    if (Array.isArray(ids) && ids.includes(me())) return true;
+  }
+  return false;
+}
+
+function ChatRow({ room, onMenu }: { room: Room; onMenu: () => void }) {
+  const press = useRef(0);
+  const held = useRef(false);
   const partner = dmPartner(room);
   const last = lastVisibleEvent(room);
   const unread = room.getUnreadNotificationCount();
@@ -84,7 +102,27 @@ function ChatRow({ room }: { room: Room }) {
     preview = `${senderName(room, last.getSender()!)}: ${preview}`;
   }
   return (
-    <button className={`chat-row ${app.openRoomId === room.roomId ? 'active' : ''}`} onClick={() => openChat(room.roomId)}>
+    <button
+      className={`chat-row ${app.openRoomId === room.roomId ? 'active' : ''}`}
+      onClick={() => {
+        // Holding the row opened its menu; the finger lifting must not open the chat as well.
+        if (held.current) held.current = false;
+        else openChat(room.roomId);
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu();
+      }}
+      onTouchStart={() => {
+        held.current = false;
+        press.current = window.setTimeout(() => {
+          held.current = true;
+          onMenu();
+        }, 480);
+      }}
+      onTouchMove={() => clearTimeout(press.current)}
+      onTouchEnd={() => clearTimeout(press.current)}
+    >
       <Avatar id={av.id} name={room.name} mxc={av.mxc} size={52} online={partner ? isOnline(partner) : false} />
       <span className="chat-row-main">
         <span className="chat-row-top">
@@ -100,6 +138,8 @@ function ChatRow({ room }: { room: Room }) {
               {preview}
             </span>
           )}
+          {isPinned(room) && unread === 0 && <span className="row-pin" title="Angeheftet"><Icon.pin /></span>}
+          {unread > 0 && calledMe(room, unread) && <span className="badge at" title="Du wurdest erwähnt">@</span>}
           {unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}</span>}
         </span>
       </span>
@@ -113,7 +153,15 @@ export function ChatList() {
   const [composing, setComposing] = useState<false | 'chat' | 'group'>(false);
   const [shield, setShield] = useState(false);
   const [theme, setTheme] = useState(currentTheme());
-  const rooms = chatRooms().filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const [archive, setArchive] = useState(false);
+  const [rowMenu, setRowMenu] = useState<Room | null>(null);
+  const everything = chatRooms();
+  const stored = everything.filter(isArchived);
+  // Searching looks everywhere; otherwise archived chats stay out of the way.
+  const rooms = query.trim()
+    ? everything.filter((r) => r.name.toLowerCase().includes(query.trim().toLowerCase()))
+    : everything.filter((r) => isArchived(r) === (archive && stored.length > 0));
+  const inArchive = archive && stored.length > 0 && !query.trim();
   const syncState = mx().getSyncState();
   const offline = syncState === 'ERROR' || syncState === 'RECONNECTING';
 
@@ -144,8 +192,17 @@ export function ChatList() {
         {offline && <p className="offline-note">Keine Verbindung – es wird erneut versucht …</p>}
       </header>
       <div className="list-scroll">
-        {!query && <Lobby />}
-        {rooms.length === 0 && !query && (
+        {!query && !inArchive && <Lobby />}
+        {inArchive && (
+          <button className="archive-row back" onClick={() => setArchive(false)}><Icon.back /><span>Archiv</span><i>{stored.length}</i></button>
+        )}
+        {!query && !inArchive && stored.length > 0 && (
+          <button className="archive-row" onClick={() => setArchive(true)}>
+            <Icon.archive /><span>Archiv</span>
+            <i>{stored.length}</i>
+          </button>
+        )}
+        {rooms.length === 0 && !query && !inArchive && stored.length === 0 && (
           <div className="list-empty">
             <p>Noch keine Chats.</p>
             <button className="secondary" onClick={() => setComposing('chat')}>Ersten Chat beginnen</button>
@@ -154,11 +211,27 @@ export function ChatList() {
         {rooms.length > 0 && (
           <>
             {query && <div className="find-head">Chats</div>}
-            {rooms.map((r) => <ChatRow key={r.roomId} room={r} />)}
+            {rooms.map((r) => <ChatRow key={r.roomId} room={r} onMenu={() => setRowMenu(r)} />)}
           </>
         )}
         {query && <MessageHits query={query} noChats={rooms.length === 0} />}
       </div>
+      {rowMenu && (
+        <Sheet title={rowMenu.name} onClose={() => setRowMenu(null)}>
+          <div className="group">
+            {!isArchived(rowMenu) && (
+              <Row title={isPinned(rowMenu) ? 'Nicht mehr anheften' : 'Oben anheften'} detail="Angeheftete Chats bleiben ganz oben in der Liste." onClick={() => (void setPinned(rowMenu, !isPinned(rowMenu)).catch(() => {}), setRowMenu(null))} />
+            )}
+            <Row
+              title={isArchived(rowMenu) ? 'Aus dem Archiv holen' : 'Archivieren'}
+              detail={isArchived(rowMenu) ? 'Der Chat steht dann wieder in der Liste.' : 'Der Chat verschwindet aus der Liste und bleibt im Archiv erhalten.'}
+              onClick={() => (void setArchived(rowMenu, !isArchived(rowMenu)).catch(() => {}), setRowMenu(null))}
+            />
+            {rowMenu.getUnreadNotificationCount() > 0 && <Row title="Als gelesen markieren" onClick={() => (markRead(rowMenu), setRowMenu(null))} />}
+          </div>
+          <p className="hint">Anheften und Archiv gelten nur für dich. Die anderen im Chat merken davon nichts.</p>
+        </Sheet>
+      )}
       {composing && <NewChat startGroup={composing === 'group'} onClose={() => setComposing(false)} />}
       {shield && (
         <Sheet title="Dein Schutz" onClose={() => setShield(false)}>
@@ -338,7 +411,7 @@ function HitRow({ hit, term }: { hit: Hit; term: string }) {
   if (!room) return null;
   const who = hit.sender === me() ? 'Du' : senderName(room, hit.sender);
   return (
-    <button className="chat-row hit" onClick={() => openChat(hit.roomId)}>
+    <button className="chat-row hit" onClick={() => jumpTo(hit.roomId, hit.id)}>
       <Avatar id={roomAvatar(room).id} name={room.name} mxc={roomAvatar(room).mxc} size={44} />
       <span className="chat-row-main">
         <span className="chat-row-top">

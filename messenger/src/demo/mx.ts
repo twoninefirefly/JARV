@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
 import { EventStatus, EventType, RelationType } from './sdk';
 import { hasPin, unlock, vault } from './vault';
 import { tryDecoy } from './decoy';
-import { packActivity, parseActivity, relativeDay, splitExpiry, type Activity, type CallInfo } from '../shared';
+import { POLL_FIELD, VOTE_FIELD, packActivity, parseActivity, relativeDay, splitExpiry, type Activity, type CallInfo } from '../shared';
 export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from '../shared';
 
 export const BASE = '';
@@ -19,6 +19,7 @@ export const app = {
   newRecoveryKey: '',
   settings: { showOnline: true, readReceipts: true, activity: '' } as Settings,
   openRoomId: null as string | null,
+  jump: null as { roomId: string; eventId: string } | null,
   call: null as CallInfo | null,
 };
 
@@ -124,6 +125,9 @@ class DemoRoom {
   readUpTo = new Map<string, number>();
   identityChanged = false;
   expire = 0;
+  pinnedChat = false;
+  archived = false;
+  pinnedEvent: string | null = null;
 
   constructor(public roomId: string, public title: string, public partner: string | null, memberIds: string[], admin = ME) {
     this.members = [ME, ...memberIds].map((id) => new Member(id, partner || id === admin ? 100 : 0));
@@ -186,6 +190,9 @@ class DemoRoom {
   react(target: Ev, sender: string, key: string): void {
     this.reactions.push(new Ev(EventType.Reaction, sender, { 'm.relates_to': { rel_type: RelationType.Annotation, event_id: target.id, key } }, target.ts + 1000));
   }
+  vote(poll: Ev, sender: string, option: string, ago: number): void {
+    this.events.push(new Ev(EventType.RoomMessage, sender, { msgtype: VOTE_FIELD, body: '', [VOTE_FIELD]: [option], 'm.relates_to': { rel_type: 'm.reference', event_id: poll.id } }, now - ago));
+  }
   allRead(): void {
     for (const m of this.members) if (m.userId !== ME) this.readUpTo.set(m.userId, this.events.length - 1);
   }
@@ -246,6 +253,7 @@ function seed(): void {
   ks.say(KS, 'Bin gerade am Essen, melde mich gleich 🍝', 12 * MIN);
   ks.say(KS, 'Vergiss die Sonnencreme nicht!', 11 * MIN);
   ks.unread = 2;
+  ks.pinnedChat = true;
 
   const trip = new DemoRoom('!trip', 'Wochenende 🏕️', null, [KS, ES, LENA, TARIK]);
   trip.events.push(new Ev(EventType.RoomCreate, ME, {}, now - 6 * DAY));
@@ -261,10 +269,19 @@ function seed(): void {
   trip.say(ME, 'Danke! Ich kümmere mich ums Zelt.', 5 * HOUR - 10 * MIN);
   const gone = trip.say(ES, '', 4 * HOUR);
   gone.redacted = true;
-  trip.say(ES, 'Abfahrt Samstag 8:30 bei mir, okay?', 4 * HOUR - MIN);
+  const leave = trip.say(ES, 'Abfahrt Samstag 8:30 bei mir, okay?', 4 * HOUR - MIN);
+  trip.pinnedEvent = leave.id;
   trip.say(KS, 'Okay 👌', 3 * HOUR);
+  const poll = trip.say(LENA, 'Umfrage: Was grillen wir?', 2 * HOUR, {
+    [POLL_FIELD]: { question: 'Was grillen wir?', options: [{ id: 'a', text: 'Würstchen' }, { id: 'b', text: 'Gemüsespieße' }, { id: 'c', text: 'Beides' }] },
+  });
+  trip.vote(poll, LENA, 'c', 2 * HOUR - MIN);
+  trip.vote(poll, KS, 'a', 2 * HOUR - 3 * MIN);
+  trip.vote(poll, TARIK, 'c', 2 * HOUR - 9 * MIN);
+  trip.send(ES, { msgtype: 'm.location', body: 'Standort', geo_uri: 'geo:47.5596,10.7498' }, 70 * MIN);
+  trip.say(ES, 'Da ist der Parkplatz am See.', 69 * MIN);
   trip.allRead();
-  trip.say(LENA, 'Ich bringe Kaffee mit ☕', 26 * MIN);
+  trip.say(LENA, '@Alex bringst du die Kühlbox mit? Ich bringe Kaffee ☕', 26 * MIN, { 'm.mentions': { user_ids: [ME] } });
   trip.unread = 1;
 
   const es = new DemoRoom('!es', '', ES, [ES]);
@@ -294,6 +311,7 @@ function seed(): void {
   noah.say(NOAH, 'Das Paket ist angekommen, danke!', 8 * DAY);
   noah.say(ME, 'Gern geschehen.', 8 * DAY - HOUR);
   noah.allRead();
+  noah.archived = true;
 
   rooms.push(ks, trip, es, lena, tarik, noah);
 }
@@ -364,6 +382,11 @@ const client = {
       return;
     }
     const ev = new Ev(EventType.RoomMessage, ME, content, Date.now());
+    if (content[VOTE_FIELD]) {
+      room.events.push(ev);
+      bump();
+      return;
+    }
     ev.status = EventStatus.SENDING;
     room.events.push(ev);
     bump();
@@ -371,6 +394,18 @@ const client = {
       ev.status = null;
       bump();
     }, 350);
+    if (content[POLL_FIELD]) {
+      // The others answer a poll by voting, one after the other.
+      const options = content[POLL_FIELD].options as { id: string }[];
+      room.getJoinedMembers().filter((m) => m.userId !== ME).forEach((m, i) => {
+        setTimeout(() => {
+          room.readUpTo.set(m.userId, room.events.length - 1);
+          room.events.push(new Ev(EventType.RoomMessage, m.userId, { msgtype: VOTE_FIELD, body: '', [VOTE_FIELD]: [options[(i * 2 + 1) % options.length].id], 'm.relates_to': { rel_type: 'm.reference', event_id: ev.id } }, Date.now()));
+          bump();
+        }, 1400 + i * 1100);
+      });
+      return;
+    }
     simulateAnswer(room);
   },
   async sendEvent(roomId: string, type: string, content: Record<string, any>) {
@@ -559,6 +594,7 @@ export async function createGroup(name: string, members: string[]): Promise<stri
 export function isVisibleEvent(ev: any, direct: boolean): boolean {
   const type = ev.getType();
   if (isExpired(ev)) return false;
+  if (ev.getContent()[VOTE_FIELD]) return false;
   if (type === EventType.RoomMessage) return true;
   if (direct) return false;
   return type === EventType.RoomMember || type === EventType.RoomName || type === EventType.RoomCreate;
@@ -575,7 +611,32 @@ export function lastVisibleEvent(room: any): any {
 
 const lastActivity = (room: DemoRoom): number => lastVisibleEvent(room)?.getTs() ?? room.getLastActiveTimestamp();
 
-export const chatRooms = (): any[] => [...rooms].sort((a, b) => lastActivity(b) - lastActivity(a));
+export const chatRooms = (): any[] => [...rooms].sort((a, b) => Number(b.pinnedChat) - Number(a.pinnedChat) || lastActivity(b) - lastActivity(a));
+
+export const isPinned = (room: any): boolean => room.pinnedChat;
+export const isArchived = (room: any): boolean => room.archived;
+export async function setPinned(room: any, on: boolean): Promise<void> {
+  room.pinnedChat = on;
+  if (on) room.archived = false;
+  bump();
+}
+export async function setArchived(room: any, on: boolean): Promise<void> {
+  room.archived = on;
+  if (on) room.pinnedChat = false;
+  bump();
+}
+
+export const pinnedMessage = (room: any): string | null => room.pinnedEvent;
+export const mayPin = (room: any): boolean => room.myLevel() >= 50;
+export async function pinMessage(room: any, eventId: string | null): Promise<void> {
+  room.pinnedEvent = eventId;
+  bump();
+}
+
+export const loadUntil = async (room: any, eventId: string): Promise<boolean> => Boolean(room.findEventById(eventId));
+
+/** The preview never asks where you are. It hands out a spot by a lake instead. */
+export const whereAmI = async (): Promise<{ lat: number; lon: number }> => ({ lat: 47.5596, lon: 10.7498 });
 
 export function markRead(room: any): void {
   if (room.unread === 0) return;

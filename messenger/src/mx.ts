@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import {
   ClientEvent,
+  Direction,
   EventType,
   MatrixEventEvent,
   Preset,
@@ -24,7 +25,7 @@ import { decodeRecoveryKey } from 'matrix-js-sdk/lib/crypto-api/recovery-key';
 import { dropCall, installCalls } from './calls';
 export { answerCall, callsSupported, endCall, refreshCallRelay, setCallCamera, setCallMuted, startCall } from './calls';
 import type { CallInfo } from './shared';
-import { ACTIVITY_MAX, EXPIRY_ROOM, clock, packActivity, parseActivity, relativeDay, splitExpiry, type Activity } from './shared';
+import { ACTIVITY_MAX, EXPIRY_ROOM, VOTE_FIELD, clock, packActivity, parseActivity, relativeDay, splitExpiry, type Activity } from './shared';
 export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from './shared';
 import { decodeKey, hasPin, openVault, randomKey, unlock, updateVault, vault, wipeDevice, type Session } from './vault';
 import { tryDecoy } from './decoy';
@@ -67,6 +68,8 @@ export const app = {
   newRecoveryKey: '' as string,
   settings: { showOnline: true, readReceipts: true, activity: '' } as Settings,
   openRoomId: null as string | null,
+  /** A message the open chat should scroll to and light up, then forget. */
+  jump: null as { roomId: string; eventId: string } | null,
   /** The call that is ringing or running, if any. */
   call: null as CallInfo | null,
 };
@@ -386,6 +389,7 @@ async function start(session: Session, password?: string): Promise<void> {
     RoomEvent.Name,
     RoomEvent.MyMembership,
     RoomEvent.UnreadNotifications,
+    RoomEvent.Tags,
     ClientEvent.Room,
     ClientEvent.DeleteRoom,
     ClientEvent.AccountData,
@@ -735,7 +739,72 @@ export function chatRooms(): Room[] {
   return mx()
     .getRooms()
     .filter((r) => r.getMyMembership() === 'join')
-    .sort((a, b) => lastActivity(b) - lastActivity(a));
+    .sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)) || lastActivity(b) - lastActivity(a));
+}
+
+// ---- pinned and archived chats ---------------------------------------------
+// Both are marks on my own account, so they follow me to every device and
+// nobody else in the chat learns about them.
+
+const TAG_PIN = 'm.favourite';
+const TAG_ARCHIVE = 'm.lowpriority';
+
+export const isPinned = (room: Room): boolean => Boolean(room.tags?.[TAG_PIN]);
+export const isArchived = (room: Room): boolean => Boolean(room.tags?.[TAG_ARCHIVE]);
+
+async function setTag(room: Room, tag: string, on: boolean): Promise<void> {
+  if (Boolean(room.tags?.[tag]) === on) return;
+  if (on) await mx().setRoomTag(room.roomId, tag, {});
+  else await mx().deleteRoomTag(room.roomId, tag);
+  bump();
+}
+
+export async function setPinned(room: Room, on: boolean): Promise<void> {
+  if (on) await setTag(room, TAG_ARCHIVE, false);
+  await setTag(room, TAG_PIN, on);
+}
+
+export async function setArchived(room: Room, on: boolean): Promise<void> {
+  if (on) await setTag(room, TAG_PIN, false);
+  await setTag(room, TAG_ARCHIVE, on);
+}
+
+// ---- one message pinned to the top of a chat -------------------------------
+
+const PINNED = 'm.room.pinned_events';
+
+export function pinnedMessage(room: Room): string | null {
+  const list = room.currentState.getStateEvents(PINNED, '')?.getContent().pinned;
+  return Array.isArray(list) && list.length > 0 ? String(list[list.length - 1]) : null;
+}
+
+export const mayPin = (room: Room): boolean => room.currentState.maySendStateEvent(PINNED, me());
+
+export async function pinMessage(room: Room, eventId: string | null): Promise<void> {
+  await mx().sendStateEvent(room.roomId, PINNED as any, { pinned: eventId ? [eventId] : [] } as any, '');
+  bump();
+}
+
+/** Fetch older messages until the wanted one is there. False when it cannot be found. */
+export async function loadUntil(room: Room, eventId: string): Promise<boolean> {
+  for (let i = 0; i < 30 && !room.findEventById(eventId); i++) {
+    if (!room.getLiveTimeline().getPaginationToken(Direction.Backward)) break;
+    await mx().scrollback(room, 100).catch(() => {});
+  }
+  indexLoaded();
+  return Boolean(room.findEventById(eventId));
+}
+
+/** Where this device is, asked once. Nothing is watched or sent by this alone. */
+export function whereAmI(): Promise<{ lat: number; lon: number }> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('unsupported'));
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
+      reject,
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
+    );
+  });
 }
 
 /** What appears in a chat. One-to-one chats show messages only, no membership noise. */
@@ -810,6 +879,8 @@ export function isVisibleEvent(ev: MatrixEvent, direct: boolean): boolean {
   const type = ev.getType();
   if (isExpired(ev)) return false;
   if (ev.isRelation('m.replace')) return false;
+  // A vote in a poll is counted inside the poll, not shown as a message.
+  if (ev.getContent()[VOTE_FIELD]) return false;
   if (type === EventType.RoomMessage || type === EventType.RoomMessageEncrypted) return true;
   if (direct) return false;
   if (type === EventType.RoomMember) {

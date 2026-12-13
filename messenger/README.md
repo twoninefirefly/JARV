@@ -36,11 +36,23 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Getarnte Mitteilungen: frei wählbarer Titel und Text, pro Kontakt eigener Text oder stumm, mit Beispielbild vom Sperrbildschirm
 - Mitteilungen auch bei geschlossener App (Push), abschaltbar und standardmäßig aus; der Server gibt dabei weder Absender noch Inhalt heraus, nur „in diesem Chat ist etwas angekommen“
 - Suche in den Nachrichten, nicht nur in Chat-Namen; läuft auf dem Gerät, der Server erfährt nichts davon, abschaltbar
+- Ein Suchtreffer springt direkt zur Nachricht und lässt sie kurz aufleuchten
+- Chats oben anheften oder ins Archiv legen (Zeile gedrückt halten oder Rechtsklick); gilt nur für das eigene Konto
+- Linie „Neue Nachrichten“ beim Öffnen eines Chats mit Ungelesenem
+- Nach rechts wischen zum Antworten
+- Fotos und Dateien ohne Verbindung auswählen: sie warten und gehen von selbst raus, solange die App offen bleibt
+- Erwähnungen mit @Name in Gruppen, mit „@“-Zeichen in der Chatliste
+- „Gelesen von …“ für eigene Nachrichten in Gruppen
+- Umfragen (eine Stimme pro Person, änderbar); Stimmen reisen verschlüsselt wie Nachrichten
+- Nachrichten merken (Stern), Liste im Reiter „Du“, bleibt nur auf dem Gerät
+- Eine Nachricht im Chat anpinnen (in Gruppen nur die Verwaltung)
+- Standort senden: ein einzelner Punkt, kein Live-Standort, keine eingebettete Karte
+- Auf dem Startbildschirm liegt wieder das gravierte Muster der ersten Fassung (nur beim Hintergrund „Schlicht“ und nie unter einer Tarnung, weil es den Namen trägt); offene Chats bleiben ruhig
 - Nachrichten ohne Internet bleiben im Chat stehen und gehen von selbst raus, sobald wieder Verbindung da ist
 - Neutrales Erscheinungsbild: Name und Symbol der App wählbar (Notizen, Kalender, Wetter, Fitness, Musik, Sounds, Podcasts, Rechner; eigene Symbole, keine Kopien fremder Marken)
 - Sicherheitsnummer zum Abgleich mit dem Kontakt, Warnung bei geändertem Schlüssel
 
-Noch nicht drin: Gruppenanrufe, Archiv, Warnung bei Bildschirmfotos (im
+Noch nicht drin: Gruppenanrufe, Warnung bei Bildschirmfotos (im
 Browser technisch nicht möglich).
 
 ## Anrufe

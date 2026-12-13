@@ -1067,15 +1067,25 @@ html[data-theme='pink'] body::before, html[data-theme='pink'] .pane-chat::before
 .row-title svg { vertical-align: -3px; margin-right: 4px; }
 @media (prefers-reduced-motion: reduce) { .msg.flash .bubble { animation-duration: 0.01s; } .poll-opt i { transition: none; } }
 
-/* ---- the engraved picture on the home screen only ---------------------------
-   It lies behind the chat list and the two settings tabs, the screen that
-   appears once the code is entered. An open chat, the lock screen and the
-   start-up plate stay plain. */
-html[data-backdrop='schlicht'] .pane-list::before {
+/* ---- the engraved picture ----------------------------------------------------
+   Sharp behind the lock screen and the home screen. Behind an open chat it is
+   heavily blurred and faint, so the text on top stays easy to read. */
+:root { --pattern-tint: brightness(1); }
+html[data-theme='gold'] { --pattern-tint: sepia(0.6) saturate(1.6) hue-rotate(-14deg); }
+html[data-theme='midnight'] { --pattern-tint: hue-rotate(185deg) saturate(1.1); }
+html[data-theme='pink'] { --pattern-tint: sepia(0.7) saturate(2.2) hue-rotate(285deg); }
+html[data-theme='creme'] { --pattern-tint: invert(1) sepia(0.5); }
+html[data-backdrop='schlicht'] .pane-list::before,
+html[data-backdrop='schlicht'] .auth.locked::before,
+html[data-backdrop='schlicht'] .chat::before {
   content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
-  background: var(--home-pattern, none) center / cover; opacity: 0.6;
+  background: var(--home-pattern, none) center / cover; opacity: 0.6; filter: var(--pattern-tint);
 }
-html[data-theme='gold'][data-backdrop='schlicht'] .pane-list::before { filter: sepia(0.6) saturate(1.6) hue-rotate(-14deg); }
-html[data-theme='midnight'][data-backdrop='schlicht'] .pane-list::before { filter: hue-rotate(185deg) saturate(1.1); }
-html[data-theme='pink'][data-backdrop='schlicht'] .pane-list::before { filter: sepia(0.7) saturate(2.2) hue-rotate(285deg); }
-html[data-theme='creme'][data-backdrop='schlicht'] .pane-list::before { filter: invert(1) sepia(0.5); mix-blend-mode: multiply; opacity: 0.5; }
+html[data-backdrop='schlicht'] .auth.locked::before { position: fixed; }
+.auth.locked > * { position: relative; z-index: 1; }
+html[data-backdrop='schlicht'] .chat::before { inset: -16px; opacity: 0.8; filter: var(--pattern-tint) blur(3.5px); }
+.chat { overflow: hidden; }
+.chat > .messages, .chat > .composer, .chat > .outbox { position: relative; z-index: 1; }
+html[data-theme='creme'][data-backdrop='schlicht'] .pane-list::before,
+html[data-theme='creme'][data-backdrop='schlicht'] .auth.locked::before { mix-blend-mode: multiply; opacity: 0.5; }
+html[data-theme='creme'][data-backdrop='schlicht'] .chat::before { mix-blend-mode: multiply; opacity: 0.6; }

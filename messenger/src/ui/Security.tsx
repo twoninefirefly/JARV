@@ -48,7 +48,7 @@ export function Locked() {
     }
   };
   return (
-    <div className="auth">
+    <div className="auth locked">
       <form className="auth-card" onSubmit={submit}>
         <Brand line="Code eingeben" />
         <div className="field-group">

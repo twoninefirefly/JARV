@@ -1237,3 +1237,41 @@ html[data-bubble] .msg.mine .bubble:not(.media) .ticks { color: inherit; }
 .paint-row .chip { padding: 5px 9px; }
 .media-box { position: relative; }
 .media-opening { position: absolute; inset: 0; margin: auto; }
+
+/* ---- way back down, quotes, the photo viewer ------------------------------------- */
+.to-bottom { position: absolute; right: 14px; bottom: calc(var(--safe-b) + 78px); z-index: 4; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); animation: pop 0.18s; }
+.to-bottom svg { transform: rotate(90deg); }
+.to-bottom .badge { position: absolute; top: -7px; right: -5px; }
+.quote.tappable { cursor: pointer; }
+.viewer { touch-action: none; overflow: hidden; cursor: default; user-select: none; }
+.viewer img { will-change: transform; -webkit-user-drag: none; }
+.viewer .round-btn { z-index: 2; }
+.viewer-prev, .viewer-next { top: 50% !important; margin-top: -20px; }
+.viewer-prev { left: 12px; right: auto !important; }
+.viewer-next svg { transform: rotate(180deg); }
+@media (pointer: coarse) { .viewer-prev, .viewer-next { display: none; } }
+.viewer-count { position: absolute; top: calc(var(--safe-t) + 22px); left: 0; right: 0; text-align: center; color: #fff; font-size: 14px; opacity: 0.8; pointer-events: none; font-variant-numeric: tabular-nums; }
+.viewer-save { position: absolute; bottom: calc(var(--safe-b) + 22px); left: 50%; transform: translateX(-50%); height: 42px; padding: 0 20px; border-radius: 21px; color: #fff; font-weight: 600; font-size: 15px; z-index: 2; white-space: nowrap; }
+.viewer-busy { position: absolute; }
+/* Very narrow phones: the voice player must fit inside its bubble. */
+.audio-time { flex: none; white-space: nowrap; }
+@media (max-width: 350px) {
+  .audio { min-width: 0; width: 56vw; gap: 6px; }
+  .audio-btn { width: 32px; height: 32px; }
+  .audio-rate { min-width: 32px; padding: 3px 4px; }
+  .wave { min-width: 0; gap: 1px; overflow: hidden; }
+  .wave i { min-width: 1px; }
+}
+
+/* The small arrow on a message: the same menu as a long press, for everyone who does not know that one. */
+.bubble-more { position: absolute; top: 3px; right: 3px; z-index: 2; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: inherit; opacity: 0; transition: opacity 0.15s; background: radial-gradient(circle, var(--more-bg, rgba(127, 127, 127, 0.28)) 55%, transparent 72%); }
+.bubble-more svg { transform: rotate(90deg); width: 14px; height: 14px; }
+.bubble:hover .bubble-more, .bubble-more:focus-visible { opacity: 0.9; }
+.bubble.media .bubble-more { color: #fff; --more-bg: rgba(0, 0, 0, 0.45); }
+@media (hover: none) {
+  .bubble-more { opacity: 0.5; width: 22px; height: 22px; top: 1px; right: 1px; background: none; }
+  .bubble.media .bubble-more { opacity: 0.95; background: radial-gradient(circle, rgba(0, 0, 0, 0.45) 55%, transparent 72%); }
+  /* Room for the arrow, so it never sits on the first words. */
+  .bubble:not(.media):not(.is-deleted) { padding-right: 26px; }
+}
+.menu-wrap { max-height: calc(100dvh - 24px); overflow-y: auto; border-radius: 16px; }

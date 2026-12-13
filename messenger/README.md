@@ -62,6 +62,10 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Zweimal tippen setzt ein Herz
 - „Später senden“: die Nachricht wartet verschlüsselt auf dem Gerät und geht raus, wenn die App zum Zeitpunkt offen ist, sonst beim nächsten Öffnen
 - Sprachnachricht anhalten, fortsetzen und vor dem Senden anhören
+- Foto-Betrachter mit Zoom (zwei Finger, Doppeltipp), Wischen zum nächsten Foto, Sichern und Teilen; einmalige Fotos bleiben davon ausgenommen
+- Knopf zurück nach unten mit Zähler für neue Nachrichten; Tipp auf ein Zitat springt zur ursprünglichen Nachricht
+- Entwürfe überleben das Schließen der App, sofern ein App-Code gesetzt ist (nur dann liegt der Speicher verschlüsselt auf dem Gerät)
+- Kleiner Pfeil an jeder Nachricht öffnet das Menü; dort neu: Teilen, Sichern (auch Sprachnachrichten), Text kopieren bei Fotos, Info zur Nachricht
 - Auf Fotos malen, schreiben und Stellen schwärzen; mehrere Fotos erscheinen als ein Block
 - Kontakt teilen: eine Karte, über die der andere direkt einen Chat beginnt
 - Ordner über der Chatliste (Alle, Ungelesen, Gruppen, eigene); eigene Ordner bleiben auf dem Gerät

@@ -38,6 +38,8 @@ export type Vault = {
   folders?: Folder[];
   /** New chats start with self-deleting messages of this lifetime (ms). */
   defaultBurn?: number;
+  /** Half-written messages, per chat. */
+  drafts?: Record<string, string>;
 };
 
 export type Later = { id: string; roomId: string; body: string; at: number };

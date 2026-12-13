@@ -10,15 +10,29 @@ import { ActivityLine } from './Activity';
 import { EmojiPicker } from './Emoji';
 import { Sheet } from './bits';
 import { ONCE_FIELD, POLL_FIELD, type Poll } from '../shared';
+import { hasPin, updateVault, vault } from '../vault';
 import { backdropVars, chatBackdrop } from '../backdrop';
-import { CONTACT_FIELD, ContactBody, ContactSheet, LaterNote, LaterSheet, PaintSheet, styled } from './More';
+import { CONTACT_FIELD, ContactBody, ContactSheet, LaterNote, LaterSheet, PaintSheet, Viewer, styled, type Shown } from './More';
 import { ChatGate, LocationBody, OnceBody, onceUsed, PinnedBanner, PollBody, PollSheet, ReadBySheet, chatNeedsCode, collectVotes, isStarred, parseGeo, pollOf, toggleStar, type Votes } from './Extras';
 
 const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const drafts = new Map<string, string>();
+let draftsLoaded = false;
+/** Half-written messages survive closing the app; they are kept with everything else that is locked on the device. */
+function loadDrafts(): void {
+  if (draftsLoaded) return;
+  draftsLoaded = true;
+  for (const [roomId, text] of Object.entries(vault().drafts ?? {})) if (!drafts.has(roomId)) drafts.set(roomId, text);
+}
+function keepDrafts(): void {
+  const now: Record<string, string> = {};
+  // Only with an app code is this storage locked. Without one, nothing written by hand is left lying on the device.
+  if (hasPin()) for (const [roomId, text] of drafts) if (text.trim()) now[roomId] = text.slice(0, 4000);
+  if (JSON.stringify(now) !== JSON.stringify(vault().drafts ?? {})) void updateVault({ drafts: now }).catch(() => {});
+}
 
 /** What was typed into a chat and not sent yet. Lives in this open page only. */
-export const draftOf = (roomId: string): string => (drafts.get(roomId) ?? '').trim();
+export const draftOf = (roomId: string): string => (loadDrafts(), (drafts.get(roomId) ?? '').trim());
 
 const CAPTION = 'de.kimbo.caption';
 
@@ -53,7 +67,10 @@ function OpenChat({ room }: { room: Room }) {
   const [reply, setReply] = useState<MatrixEvent | null>(null);
   const [editing, setEditing] = useState<MatrixEvent | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
-  const [viewer, setViewer] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<Shown | null>(null);
+  // Scrolled up: a button leads back down and counts what arrived meanwhile.
+  const [away, setAway] = useState(false);
+  const leftAt = useRef('');
   const [toast, setToast] = useState('');
   // Several messages ticked at once, to forward, keep or delete them together.
   const [picked, setPicked] = useState<string[] | null>(null);
@@ -177,6 +194,11 @@ function OpenChat({ room }: { room: Room }) {
     const el = scroller.current!;
     fromBottom.current = el.scrollHeight - el.scrollTop;
     stick.current = fromBottom.current - el.clientHeight < 80;
+    const far = fromBottom.current - el.clientHeight > 320;
+    if (far !== away) {
+      if (far) leftAt.current = lastKey ?? '';
+      setAway(far);
+    }
     if (el.scrollTop < 160) void loadOlder();
   };
 
@@ -248,7 +270,7 @@ function OpenChat({ room }: { room: Room }) {
           setPicked((cur) => (cur?.includes(id) ? cur.filter((x) => x !== id) : [...(cur ?? []), id]));
         }}
         onMenu={(x, y) => setMenu({ ev, x, y })}
-        onView={setViewer}
+        onView={(url) => setViewer({ url, id: ev.getId() ?? undefined, once: Boolean(ev.getContent()[ONCE_FIELD]) || onceUsed(ev.getId()) })}
         onReply={() => {
           setEditing(null);
           setReply(ev);
@@ -258,6 +280,10 @@ function OpenChat({ room }: { room: Room }) {
   });
 
   flush();
+
+  // What came in from others since the view left the bottom.
+  const leftIndex = away ? events.findIndex((ev) => (ev.getId() ?? ev.getTxnId()) === leftAt.current) : -1;
+  const fresh = leftIndex < 0 ? 0 : events.slice(leftIndex + 1).filter((ev) => isMessage(ev) && ev.getSender() !== me()).length;
 
   const chosen = (picked ?? []).map((id) => room.findEventById(id)).filter((ev): ev is MatrixEvent => Boolean(ev) && !ev!.isRedacted());
   const mayDeleteAll = chosen.length > 0 && chosen.every((ev) => ev.getSender() === me() || (!partner && room.currentState.maySendRedactionForEvent(ev, me())));
@@ -304,6 +330,19 @@ function OpenChat({ room }: { room: Room }) {
         </div>
       </div>
 
+      {away && picked === null && (
+        <button
+          className="to-bottom glass"
+          aria-label={fresh > 0 ? `${fresh} neue Nachrichten, nach unten` : 'Nach unten'}
+          onClick={() => {
+            stick.current = true;
+            scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' });
+          }}
+        >
+          <Icon.chevron />
+          {fresh > 0 && <b className="badge">{fresh > 99 ? '99+' : fresh}</b>}
+        </button>
+      )}
       <OutboxNote />
       {picked !== null ? (
         <footer className="select-bar glass">
@@ -353,12 +392,7 @@ function OpenChat({ room }: { room: Room }) {
           onSelect={() => setPicked([menu.ev.getId()!])}
         />
       )}
-      {viewer && (
-        <div className="viewer" onClick={() => setViewer(null)}>
-          <img src={viewer} alt="" />
-          <button className="round-btn glass" aria-label="Schließen"><Icon.close /></button>
-        </div>
-      )}
+      {viewer && <Viewer room={room} shown={viewer} onClose={() => setViewer(null)} />}
       {info && <ChatInfo room={room} onClose={() => setInfo(false)} />}
     </div>
   );
@@ -451,10 +485,35 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
         >
           {group && !mine && first && <span className="msg-sender" style={{ color: colorFor(sender) }}>{senderName(room, sender)}</span>}
           {replyTo && (
-            <span className="quote">
+            <span
+              className="quote tappable"
+              role="button"
+              onClick={(e) => {
+                if (picking || !replyTo.getId()) return;
+                e.stopPropagation();
+                app.jump = { roomId: room.roomId, eventId: replyTo.getId()! };
+                bump();
+              }}
+            >
               <b>{replyTo.getSender() === me() ? 'Du' : senderName(room, replyTo.getSender()!)}</b>
               <span>{summarize(room, replyTo)}</span>
             </span>
+          )}
+          {!picking && !deleted && (
+            <button
+              className="bubble-more"
+              aria-label="Mehr zu dieser Nachricht"
+              onTouchStart={(e) => e.stopPropagation()}
+              onTouchEnd={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                const r = e.currentTarget.getBoundingClientRect();
+                onMenu(r.left + r.width / 2, r.bottom + 60);
+              }}
+            >
+              <Icon.chevron />
+            </button>
           )}
           {burst && <span className="heart-burst" aria-hidden="true">❤️</span>}
           <Body room={room} ev={ev} votes={votes} onView={onView} />
@@ -730,8 +789,29 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit, onSelect }: { room:
   const [more, setMore] = useState(false);
   const [forwarding, setForwarding] = useState(false);
   const [readBy, setReadBy] = useState(false);
+  const [info, setInfo] = useState(false);
   const mine = ev.getSender() === me();
   const c = ev.getContent();
+  const caption = typeof c['de.kimbo.caption'] === 'string' ? (c['de.kimbo.caption'] as string) : '';
+  // A photo, film, voice message or file that may be kept. Never one that was meant to be seen once.
+  const keepable = Boolean(c.file) && !c[ONCE_FIELD] && !ev.isRedacted() && ['m.image', 'm.video', 'm.audio', 'm.file'].includes(String(c.msgtype));
+  const keepFile = async () => {
+    const type = String(c.info?.mimetype ?? '');
+    const url = await decryptedUrl(c.file as EncryptedFile, type);
+    const fallback = c.msgtype === 'm.audio' ? 'Sprachnachricht.m4a' : c.msgtype === 'm.video' ? 'Video.mp4' : c.msgtype === 'm.image' ? 'Foto.jpg' : 'Datei';
+    const name = String(c.body || fallback).replace(/[\\/:*?"<>|]/g, '_').slice(0, 80);
+    try {
+      const blob = await (await fetch(url)).blob();
+      const file = new File([blob], name, { type: type || blob.type });
+      if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return;
+    }
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+  };
   const sent = Boolean(ev.getId()?.startsWith('$')) && !ev.status;
   const failed = ev.status === EventStatus.NOT_SENT;
   const isPoll = Boolean(c[POLL_FIELD]);
@@ -753,8 +833,28 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit, onSelect }: { room:
   }
   if (forwarding) return <ForwardSheet from={room} evs={[ev]} onClose={onClose} />;
   if (readBy) return <ReadBySheet room={room} ev={ev} onClose={onClose} />;
+  if (info) {
+    const when = (ts: number) => new Date(ts).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    // The preview's stand-in messages know less than real ones.
+    const edited = ev.replacingEventDate?.();
+    const size = Number(c.info?.size) || 0;
+    const tick = mine ? tickState(room, ev) : null;
+    return (
+      <Sheet title="Über diese Nachricht" onClose={onClose}>
+        <div className="group">
+          <Row title="Von" detail={mine ? 'Dir' : senderName(room, ev.getSender()!)} />
+          <Row title="Gesendet" detail={when(ev.getTs())} />
+          {edited && <Row title="Bearbeitet" detail={when(edited.getTime())} />}
+          {tick && <Row title="Stand" detail={tick === 'read' ? 'Gelesen' : tick === 'sent' ? 'Zugestellt' : tick === 'failed' ? 'Nicht gesendet' : tick === 'waiting' ? 'Wartet auf Netz' : 'Wird gesendet'} />}
+          {size > 0 && <Row title="Größe" detail={size > 1048576 ? `${(size / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(size / 1024))} KB`} />}
+          {expiresAt(ev) > 0 && <Row title="Löscht sich selbst" detail={when(expiresAt(ev))} />}
+          <Row title="Verschlüsselt" detail={(ev.isEncrypted?.() ?? true) ? 'Ja, von Gerät zu Gerät' : 'Nein'} />
+        </div>
+      </Sheet>
+    );
+  }
   const left = Math.min(Math.max(12, menu.x - 130), window.innerWidth - 302);
-  const top = Math.max(12, Math.min(menu.y - 60, window.innerHeight - 520));
+  const top = Math.max(12, Math.min(menu.y - 60, window.innerHeight - 640));
   return (
     <div className="menu-backdrop" onClick={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())}>
       <div className="menu-wrap" style={{ left, top }} onClick={(e) => e.stopPropagation()}>
@@ -772,6 +872,10 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit, onSelect }: { room:
           {live && mayPin(room) && <button role="menuitem" onClick={run(() => pinMessage(room, pinnedHere ? null : ev.getId()!))}>{pinnedHere ? 'Nicht mehr anpinnen' : 'Im Chat anpinnen'}</button>}
           {live && mine && !dmPartner(room) && <button role="menuitem" onClick={() => setReadBy(true)}>Gelesen von …</button>}
           {isText && <button role="menuitem" onClick={run(() => navigator.clipboard?.writeText(String(c.body ?? '')))}>Kopieren</button>}
+          {!isText && caption && live && <button role="menuitem" onClick={run(() => navigator.clipboard?.writeText(caption))}>Text kopieren</button>}
+          {isText && live && typeof navigator.share === 'function' && <button role="menuitem" onClick={run(() => navigator.share({ text: String(c.body ?? '') }))}>Teilen …</button>}
+          {keepable && live && <button role="menuitem" onClick={run(keepFile)}>{c.msgtype === 'm.audio' ? 'Sprachnachricht sichern' : 'Sichern'}</button>}
+          {live && <button role="menuitem" onClick={() => setInfo(true)}>Info</button>}
           {isText && mine && sent && <button role="menuitem" onClick={run(onEdit)}>Bearbeiten</button>}
           {failed && <button role="menuitem" onClick={run(() => mx().resendEvent(ev, room))}>Erneut senden</button>}
           {failed && <button role="menuitem" className="danger" onClick={run(() => (mx().cancelPendingEvent(ev), bump()))}>Verwerfen</button>}
@@ -874,7 +978,16 @@ window.setInterval(() => void flushParked(), 8000);
 // ---- composer --------------------------------------------------------------
 
 function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixEvent | null; editing: MatrixEvent | null; onDone: () => void }) {
-  const [text, setText] = useState(() => drafts.get(room.roomId) ?? '');
+  const [text, setText] = useState(() => (loadDrafts(), drafts.get(room.roomId) ?? ''));
+  useEffect(() => {
+    const onHide = () => document.hidden && keepDrafts();
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      // Leaving the chat is the moment to put the draft away.
+      setTimeout(keepDrafts, 0);
+    };
+  }, [room.roomId]);
   const [uploads, setUploads] = useState(0);
   const [pending, setPending] = useState<File[]>([]);
   const [error, setError] = useState('');

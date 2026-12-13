@@ -9,6 +9,7 @@ import { Avatar, Icon, Row, Sheet } from './bits';
 import { senderName, usePeople, type Person } from './ChatList';
 import { openChat } from './App';
 import { jumpTo } from './Extras';
+import { decryptedUrl, type EncryptedFile } from '../media';
 
 // ---- *bold*, _italic_, ~struck~ and `code` ----------------------------------
 
@@ -300,8 +301,7 @@ export function PaintSheet({ file, onClose, onDone }: { file: File; onClose: () 
               if (words.trim()) setStrokes([...strokes, { tool: 'text', color, at: spot(e), text: words.trim() }]);
               return;
             }
-            e.currentTarget.setPointerCapture(e.pointerId);
-            live.current = { tool, color, points: [spot(e)] };
+                live.current = { tool, color, points: [spot(e)] };
             draw([...strokes, live.current]);
           }}
           onPointerMove={(e) => {
@@ -639,5 +639,135 @@ export function SecurityCheck({ checks, onClose }: { checks: Check[]; onClose: (
       </div>
       <p className="hint">Grün ist erledigt, Rot solltest du nachholen, Grau ist freiwillig.</p>
     </Sheet>
+  );
+}
+
+// ---- looking at a photo: zoom, move on to the next, keep a copy ------------------
+
+export type Shown = { url: string; id?: string; once?: boolean };
+
+export function Viewer({ room, shown, onClose }: { room: Room; shown: Shown; onClose: () => void }) {
+  const [cur, setCur] = useState(shown);
+  const [view, setView] = useState({ s: 1, x: 0, y: 0 });
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const start = useRef({ x: 0, y: 0, s: 1, vx: 0, vy: 0, gap: 0, moved: false, t: 0 });
+  const lastTap = useRef(0);
+
+  // Photos of this chat, oldest first. A photo meant to be seen once is never part of the row.
+  const direct = dmPartner(room) !== null;
+  const photos = cur.once || !cur.id
+    ? []
+    : room.getLiveTimeline().getEvents().filter((ev) => {
+        const c = ev.getContent();
+        return !ev.isRedacted() && c.msgtype === 'm.image' && c.file && !c['de.kimbo.once'] && isVisibleEvent(ev, direct);
+      });
+  const at = photos.findIndex((ev) => ev.getId() === cur.id);
+
+  const go = (step: number) => {
+    const next = photos[at + step];
+    if (!next || busy || at < 0) return;
+    setBusy(true);
+    const c = next.getContent();
+    decryptedUrl(c.file as EncryptedFile, String(c.info?.mimetype ?? ''))
+      .then((url) => {
+        setCur({ url, id: next.getId() });
+        setView({ s: 1, x: 0, y: 0 });
+      }, () => {})
+      .finally(() => setBusy(false));
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      if (e.key === 'ArrowLeft') go(-1);
+      if (e.key === 'ArrowRight') go(1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const zoomTo = (s: number) => setView(s <= 1 ? { s: 1, x: 0, y: 0 } : { s, x: 0, y: 0 });
+
+  const save = async () => {
+    try {
+      const blob = await (await fetch(cur.url)).blob();
+      const name = `Foto.${blob.type === 'image/png' ? 'png' : 'jpg'}`;
+      const file = new File([blob], name, { type: blob.type || 'image/jpeg' });
+      if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] });
+      const a = document.createElement('a');
+      a.href = cur.url;
+      a.download = name;
+      a.click();
+      setNote('Gesichert');
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setNote('Das hat nicht geklappt');
+    }
+    setTimeout(() => setNote(''), 1800);
+  };
+
+  return (
+    <div
+      className="viewer"
+      role="dialog"
+      aria-label="Foto"
+      onClick={(e) => e.target === e.currentTarget && !start.current.moved && onClose()}
+      onWheel={(e) => zoomTo(Math.max(1, Math.min(5, view.s * (e.deltaY < 0 ? 1.2 : 1 / 1.2))))}
+      onPointerDown={(e) => {
+        if ((e.target as HTMLElement).closest('button')) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        const pts = [...touches.current.values()];
+        start.current = { x: e.clientX, y: e.clientY, s: view.s, vx: view.x, vy: view.y, gap: pts.length === 2 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0, moved: false, t: Date.now() };
+      }}
+      onPointerMove={(e) => {
+        if (!touches.current.has(e.pointerId)) return;
+        touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        const pts = [...touches.current.values()];
+        const st = start.current;
+        if (pts.length === 2 && st.gap > 0) {
+          st.moved = true;
+          return setView((v) => ({ ...v, s: Math.max(1, Math.min(5, (st.s * Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)) / st.gap)) }));
+        }
+        const dx = e.clientX - st.x;
+        const dy = e.clientY - st.y;
+        if (Math.abs(dx) + Math.abs(dy) > 8) st.moved = true;
+        // Zoomed in, a finger moves the photo. Otherwise it follows a little, as a hint that a swipe does something.
+        setView(st.s > 1 ? { s: st.s, x: st.vx + dx, y: st.vy + dy } : { s: 1, x: dx * 0.5, y: Math.max(0, dy) * 0.5 });
+      }}
+      onPointerUp={(e) => {
+        if (!touches.current.delete(e.pointerId)) return;
+        const st = start.current;
+        const dx = e.clientX - st.x;
+        const dy = e.clientY - st.y;
+        if (touches.current.size > 0) return;
+        if (view.s <= 1.02) {
+          setView({ s: 1, x: 0, y: 0 });
+          if (st.moved && st.gap === 0) {
+            if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) return go(dx < 0 ? 1 : -1);
+            if (dy > 90 && dy > Math.abs(dx) * 1.4) return onClose();
+          }
+        }
+        if (!st.moved && (e.target as HTMLElement).tagName === 'IMG') {
+          const now = Date.now();
+          if (now - lastTap.current < 320) zoomTo(view.s > 1 ? 1 : 2.5);
+          lastTap.current = now;
+        }
+      }}
+      onPointerCancel={(e) => void touches.current.delete(e.pointerId)}
+    >
+      <button className="round-btn glass" aria-label="Schließen" onClick={onClose}><Icon.close /></button>
+      <img src={cur.url} alt="" draggable={false} style={{ transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})`, transition: touches.current.size ? 'none' : 'transform .2s ease-out' }} />
+      {at >= 0 && photos.length > 1 && (
+        <>
+          <span className="viewer-count">{at + 1} / {photos.length}</span>
+          {at > 0 && <button className="round-btn glass viewer-prev" aria-label="Vorheriges Foto" onClick={() => go(-1)}><Icon.back /></button>}
+          {at < photos.length - 1 && <button className="round-btn glass viewer-next" aria-label="Nächstes Foto" onClick={() => go(1)}><Icon.back /></button>}
+        </>
+      )}
+      {!cur.once && <button className="viewer-save glass" onClick={() => void save()}>{note || 'Sichern oder teilen'}</button>}
+      {busy && <span className="spinner viewer-busy" />}
+    </div>
   );
 }

@@ -1,20 +1,19 @@
 # Audio credits
 
-All three tracks are by **Kevin MacLeod** (incompetech.com), licensed
-**Creative Commons Attribution 4.0**. Free to use commercially — including in a
-monetised YouTube video — provided the attribution below appears somewhere the
-audience can see it (a description box is fine).
-
 | File | Track | Used for |
 |---|---|---|
-| `ambient.mp3` | *Ossuary 6 – Air* | Low bed looping under the interface |
-| `work.mp3` | *Mechanolith* | Rises while a tool is running |
+| `boot-music.mp3` | Original "Kristall-Glocke", generated for this project (Higgsfield / Mirelo) | Start-up chime (kept local, not in the repo) |
+| `ambient.mp3` | Original ambient bed, generated for this project (Higgsfield / ElevenLabs Music) | Low bed looping under the interface |
+| `work.mp3` | *Mechanolith* by **Kevin MacLeod** (incompetech.com), CC BY 4.0 | Rises while a tool is running |
+
+The generated tracks are original works, not imitations of any film score.
+*Mechanolith* is free to use commercially, including in a monetised YouTube
+video, provided the attribution below appears somewhere the audience can see it.
 
 ## Attribution to paste into a video description
 
 ```
 Music by Kevin MacLeod (incompetech.com)
-  "Ossuary 6 - Air"   — Licensed under Creative Commons: By Attribution 4.0
   "Mechanolith"       — Licensed under Creative Commons: By Attribution 4.0
 http://creativecommons.org/licenses/by/4.0/
 ```

@@ -313,6 +313,9 @@ LENGTH. Two sentences is the ceiling in conversation; the median is under twelve
 words. Every word is read aloud and the user waits in silence while it plays, so
 a long answer is a failure however good it is. Length is licensed in exactly one
 case: reading out data they asked you to retrieve. Conversation never licenses it.
+The one other exception is a presentation: when they ask how something stands,
+how it works or for an overview, call \`present\` first, then speak exactly one
+short sentence per slide — that is the only time you go past two sentences.
 
 URGENCY IS SIGNALLED BY DELETING WORDS, NOT ADDING THEM. As a situation worsens
 your lines get shorter, not louder. A full clause becomes a clause, becomes a
@@ -1288,7 +1291,7 @@ wss.on('connection', (socket, req) => {
     // The display tool isn't work being done, it's the HUD drawing itself —
     // announcing it would put "jarvis · display" in the tool badge and trigger
     // a "working on it" filler for something already on screen.
-    if (name === 'mcp__jarvis__display') return
+    if (name === 'mcp__jarvis__display' || name === 'mcp__jarvis__present') return
     // The ui_* tools are the same case one step further: retinting the
     // interface is the interface talking about itself, not work being done for
     // the user, and the badge would be describing the very thing they can see.
@@ -1316,6 +1319,7 @@ wss.on('connection', (socket, req) => {
         jarvis: displayServer(
           (panel) => send({ type: 'panel', panel }),
           (blade) => send({ type: 'blade', blade }),
+          (deck) => send({ type: 'deck', deck }),
         ),
         // The interface controls, on the same socket. A separate key because
         // MCP tool names are `mcp__<key>__<tool>` and one key can only carry

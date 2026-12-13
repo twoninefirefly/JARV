@@ -53,6 +53,36 @@ export type Blade = {
   hold: 'turn' | 'sticky'
 }
 
+/**
+ * A spoken mini-presentation: a handful of slides he talks through, one slide
+ * per sentence. Plain data rather than markup — the slides are drawn by
+ * Presentation.tsx, so every one looks like the same interface and nothing he
+ * writes here can carry HTML.
+ */
+export type SlideItem = {
+  label: string
+  /** bars: the number the bar is drawn from. stats: shown big. */
+  value?: number
+  /** Shown beside the label — a unit, a date, "37 Videos". */
+  note?: string
+  /** steps: where this step stands. */
+  state?: 'done' | 'now' | 'next' | 'blocked'
+}
+export type Slide = {
+  kind: 'title' | 'stat' | 'bars' | 'steps' | 'points'
+  heading: string
+  sub?: string
+  /** stat: the headline figure, as text so "3,2 Tsd." and "6,99 €" survive. */
+  big?: string
+  items?: SlideItem[]
+}
+export type Deck = {
+  id: string
+  title: string
+  accent: 'default' | 'amber' | 'violet' | 'green' | 'red'
+  slides: Slide[]
+}
+
 export type Turn = {
   id: string
   role: 'user' | 'jarvis'
@@ -255,6 +285,10 @@ type State = {
   expandedBlade: string | null
   /** JARVIS's control over his own appearance. UI_DEFAULTS == the stock look. */
   ui: UiState
+  /** The presentation on screen, or null. */
+  deck: Deck | null
+  /** Which slide of it is showing. */
+  deckStep: number
 
   setVoice: (v: string) => void
   setGestures: (on: boolean) => void
@@ -284,6 +318,9 @@ type State = {
   fireEffect: (kind: UiEffect['kind']) => void
   resetUi: () => void
   clearScreen: (what: 'all' | 'panels' | 'transcript') => void
+  showDeck: (d: Deck) => void
+  setDeckStep: (n: number) => void
+  closeDeck: () => void
 }
 
 export const useStore = create<State>((set) => ({
@@ -298,6 +335,8 @@ export const useStore = create<State>((set) => ({
   gestures: false,
   looking: null,
   panels: [],
+  deck: null,
+  deckStep: 0,
   blades: [],
   focusedBlade: null,
   expandedBlade: null,
@@ -426,11 +465,16 @@ export const useStore = create<State>((set) => ({
       // screen, and leaving a full-height article standing while the cards
       // around it vanish is the interface arguing with the instruction.
       const blades = what === 'transcript' ? s.blades : []
-      const cleared = { panels, turns, blades, focusedBlade: null, expandedBlade: null }
+      const deck = what === 'transcript' ? s.deck : null
+      const cleared = { panels, turns, blades, deck, focusedBlade: null, expandedBlade: null }
       return what === 'all'
         ? { ...cleared, caption: '', activeTool: null }
         : cleared
     }),
+  showDeck: (deck) => set({ deck, deckStep: 0 }),
+  setDeckStep: (n) =>
+    set((s) => (s.deck ? { deckStep: Math.max(0, Math.min(s.deck.slides.length - 1, n)) } : {})),
+  closeDeck: () => set({ deck: null, deckStep: 0 }),
 }))
 
 /** Colour identity per phase — shared by the 3D scene and the 2D HUD. */

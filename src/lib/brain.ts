@@ -2,7 +2,7 @@ import { BACKEND } from '../config'
 import * as direct from './anthropic'
 import * as bridge from './bridge'
 import type { AskHandlers, Msg } from './anthropic'
-import type { Blade, Panel } from '../store'
+import type { Blade, Deck, Panel } from '../store'
 
 export type { AskHandlers, Msg }
 export type { ConnectionState } from './bridge'
@@ -54,6 +54,11 @@ export function watchPanels(fn: (panel: Panel) => void): void {
  *  has no channel for a server to volunteer anything mid-turn. */
 export function watchBlades(fn: (blade: Blade) => void): void {
   if (usingBridge) bridge.watchBlades(fn)
+}
+
+/** Presentations, from the `present` tool — bridge only, like blades. */
+export function watchDeck(fn: (deck: Deck) => void): void {
+  if (usingBridge) bridge.watchDeck(fn)
 }
 
 /**

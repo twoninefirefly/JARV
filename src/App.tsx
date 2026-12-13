@@ -24,6 +24,7 @@ import {
   watchServers,
   watchPanels,
   watchBlades,
+  watchDeck,
   watchCapture,
   watchUi,
   watchConnection,
@@ -163,6 +164,7 @@ export default function App() {
     // putting its own up. Anything the model marked sticky survives.
     s.clearPanels()
     s.clearBlades()
+    s.closeDeck()
     s.setCaption('')
     s.pushTurn({ id: newId(), role: 'user', text: said })
     s.setPhase('thinking')
@@ -437,6 +439,7 @@ export default function App() {
     watchServers((servers) => store.getState().setConnected(servers))
     watchPanels((panel) => store.getState().pushPanel(panel))
     watchBlades((blade) => store.getState().pushBlade(blade))
+    watchDeck((deck) => store.getState().showDeck(deck))
 
     /**
      * JARVIS asking to see something.

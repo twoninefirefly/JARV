@@ -1841,3 +1841,183 @@ kbd {
   transform: scaleX(-1);
   background: #000;
 }
+
+/* ------------------------------------------------------------------------
+   Presentation — the spoken mini-explainer. One card over the reactor, the
+   slide inside it changing as he starts each sentence.
+   ------------------------------------------------------------------------ */
+.deck {
+  position: fixed;
+  left: 50%;
+  top: 11%;
+  translate: -50% 0;
+  width: min(760px, calc(100vw - 32px));
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 26px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
+    rgba(1, 8, 14, 0.82);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 0 60px color-mix(in srgb, var(--accent) 16%, transparent), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+  color: #dff7fb;
+}
+.deck-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--accent) 80%, white);
+}
+.deck-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deck-count { opacity: 0.6; }
+.deck-close {
+  background: none;
+  border: 0;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.6;
+  padding: 0 2px;
+}
+.deck-close:hover { opacity: 1; }
+.deck-stage { min-height: 260px; position: relative; overflow: hidden; }
+.deck-slide { display: flex; flex-direction: column; gap: 12px; }
+.deck-slide h1 {
+  margin: 34px 0 0;
+  font-size: clamp(28px, 5vw, 44px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+.deck-slide h2 {
+  margin: 4px 0 0;
+  font-size: clamp(20px, 3.4vw, 28px);
+  font-weight: 600;
+  line-height: 1.15;
+}
+.deck-sub {
+  margin: 0;
+  font-family: Inter, 'Helvetica Neue', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  color: rgba(223, 247, 251, 0.72);
+}
+.deck-rule {
+  height: 2px;
+  width: 120px;
+  transform-origin: left;
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent);
+}
+.deck-big {
+  font-size: clamp(56px, 11vw, 104px);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--accent);
+  text-shadow: 0 0 28px color-mix(in srgb, var(--accent) 45%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.deck-minis { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.deck-mini {
+  flex: 1 1 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.deck-mini b { font-size: 20px; color: var(--accent); font-weight: 600; }
+.deck-mini span { font-family: Inter, sans-serif; font-size: 12px; opacity: 0.7; }
+.deck-bars { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.deck-bar {
+  display: grid;
+  grid-template-columns: minmax(90px, 34%) 1fr 64px;
+  align-items: center;
+  gap: 12px;
+  font-family: Inter, sans-serif;
+  font-size: 14px;
+}
+.deck-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deck-bar-track { height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
+.deck-bar-fill {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  border-radius: 5px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent), var(--accent));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.deck-bar-value { text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--accent); }
+.deck-steps, .deck-points { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.deck-steps li { display: flex; align-items: center; gap: 12px; font-family: Inter, sans-serif; font-size: 15px; }
+.deck-step-dot {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+}
+.deck-step-text { display: flex; flex-direction: column; gap: 1px; }
+.deck-steps em, .deck-points em { font-style: normal; font-size: 12px; opacity: 0.6; }
+.deck-steps .st-done { opacity: 0.6; }
+.deck-steps .st-done .deck-step-dot { border-color: #4dffa6; color: #4dffa6; }
+.deck-steps .st-now .deck-step-dot {
+  border-color: var(--accent);
+  color: #01060c;
+  background: var(--accent);
+  box-shadow: 0 0 14px var(--accent);
+}
+.deck-steps .st-now { font-weight: 500; }
+.deck-steps .st-blocked .deck-step-dot { border-color: #ff5a6a; color: #ff5a6a; }
+.deck-points li {
+  position: relative;
+  padding-left: 18px;
+  font-family: Inter, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+}
+.deck-points li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.6em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+.deck-progress { display: flex; gap: 6px; justify-content: center; }
+.deck-progress button {
+  width: 22px;
+  height: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.15);
+  cursor: pointer;
+  transition: background 0.3s, width 0.3s;
+}
+.deck-progress button.past { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.deck-progress button.on { width: 40px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+@media (max-width: 560px) {
+  .deck { top: 8%; padding: 14px 16px; }
+  .deck-stage { min-height: 220px; }
+}

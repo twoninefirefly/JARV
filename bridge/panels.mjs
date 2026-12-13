@@ -317,7 +317,95 @@ argument. You know those things. Overrule it whenever you have reason to.`
  * @param {(panel: object) => void} emit - pushes the panel to the browser
  * @param {(blade: object) => void} emitBlade - pushes a blade to the browser
  */
-export function displayServer(emit, emitBlade) {
+// ---------------------------------------------------------------------------
+// Presentations
+// ---------------------------------------------------------------------------
+
+const PRESENT_DESCRIPTION = `Give a short spoken mini-presentation — an explainer
+the user watches while you talk it through.
+
+Use it when the user asks how something stands, how something works, or for an
+overview: "Wie steht's bei KDP?", "Erklär mir den Ablauf", "Gib mir einen
+Überblick über meine Projekte", "Präsentier mir …". Not for a one-line answer.
+
+HOW IT PLAYS: the slides advance ONE PER SENTENCE you speak, in order. Call
+present FIRST, before you say anything, then speak exactly one short sentence
+per slide — sentence 1 goes with slide 1, sentence 2 with slide 2, and so on.
+So write as many sentences as there are slides, no more, no fewer, and say in
+each what that slide means, never reading it out word for word.
+
+SHAPE: 3 to 6 slides. Usually start with a "title" slide, end with what comes
+next. Use the real numbers and names you know (the register, tool results);
+never invent a figure. Keep every text short — headings up to 6 words, item
+labels up to 8.
+
+SLIDE KINDS
+  title — heading + sub. The opener.
+  stat  — one headline figure in \`big\` (as text: "37", "6,99 €", "5.530"),
+          heading says what it is, sub gives context; up to 3 small items
+          (label + note) for secondary figures.
+  bars  — comparison: items with label + numeric value (+ optional note). Bars
+          are drawn relative to the largest value. Up to 6.
+  steps — a process or plan: items with label and state done / now / next /
+          blocked. Up to 6.
+  points — up to 4 short statements as items (label, optional note).`
+
+const slideItem = z.object({
+  label: z.string(),
+  value: z.number().optional(),
+  note: z.string().optional(),
+  state: z.enum(['done', 'now', 'next', 'blocked']).optional().catch(undefined),
+})
+
+const presentSchema = {
+  title: z.string().describe('Short title of the whole presentation, e.g. "KDP – Stand".'),
+  accent: z
+    .enum(['default', 'amber', 'violet', 'green', 'red'])
+    .default('default')
+    .catch('default')
+    .describe('Colour: green = going well, amber = waiting/mixed, red = problem.'),
+  slides: z
+    .array(
+      z.object({
+        kind: z.enum(['title', 'stat', 'bars', 'steps', 'points']).catch('points'),
+        heading: z.string(),
+        sub: z.string().optional(),
+        big: z.string().optional(),
+        items: z.array(slideItem).optional(),
+      }),
+    )
+    .describe('The slides, in the order you will talk through them.'),
+}
+
+const clip = (v, n) => String(v ?? '').trim().slice(0, n)
+
+/** Trim a deck to what the screen can hold. Plain text only — the face draws
+ *  it, so nothing here is ever treated as markup. */
+export function normaliseDeck(args, id) {
+  const slides = (Array.isArray(args.slides) ? args.slides : [])
+    .map((s) => ({
+      kind: ['title', 'stat', 'bars', 'steps', 'points'].includes(s?.kind) ? s.kind : 'points',
+      heading: clip(s?.heading, 80),
+      sub: clip(s?.sub, 160) || undefined,
+      big: clip(s?.big, 16) || undefined,
+      items: (Array.isArray(s?.items) ? s.items : []).slice(0, 6).map((it) => ({
+        label: clip(it?.label, 90),
+        value: Number.isFinite(it?.value) ? it.value : undefined,
+        note: clip(it?.note, 60) || undefined,
+        state: ['done', 'now', 'next', 'blocked'].includes(it?.state) ? it.state : undefined,
+      })).filter((it) => it.label),
+    }))
+    .filter((s) => s.heading || s.big || s.items.length)
+    .slice(0, 8)
+  return {
+    id,
+    title: clip(args.title, 60) || 'PRÄSENTATION',
+    accent: ['default', 'amber', 'violet', 'green', 'red'].includes(args.accent) ? args.accent : 'default',
+    slides,
+  }
+}
+
+export function displayServer(emit, emitBlade, emitDeck = () => {}) {
   return createSdkMcpServer({
     name: 'jarvis',
     version: '1.0.0',
@@ -411,6 +499,24 @@ export function displayServer(emit, emitBlade) {
         }
         emitBlade(blade)
         return { content: [{ type: 'text', text: `Open on the blades as "${blade.title}".` }] }
+      }),
+
+      tool('present', PRESENT_DESCRIPTION, presentSchema, async (args) => {
+        const deck = normaliseDeck(args, `d${Date.now().toString(36)}-${(seq++).toString(36)}`)
+        if (!deck.slides.length) {
+          return refuse('Not shown: the presentation had no slides with content.')
+        }
+        emitDeck(deck)
+        return {
+          content: [
+            {
+              type: 'text',
+              text:
+                `On screen: ${deck.slides.length} slides. Now speak exactly ` +
+                `${deck.slides.length} short sentences, one per slide, in order.`,
+            },
+          ],
+        }
       }),
 
       tool(

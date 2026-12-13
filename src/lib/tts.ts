@@ -127,6 +127,21 @@ let nativeBroken = false
 
 let speakingAt = 0
 
+/**
+ * Who wants to know when he starts an answer sentence. A presentation advances
+ * one slide per sentence, so it has to hear the moment the sound begins — not
+ * when the text streamed in, which runs a sentence or more ahead of the voice.
+ */
+const sentenceListeners = new Set<(text: string) => void>()
+export function onSentence(fn: (text: string) => void): () => void {
+  sentenceListeners.add(fn)
+  return () => sentenceListeners.delete(fn)
+}
+function announce(item: Item) {
+  if (item.filler) return
+  for (const fn of sentenceListeners) fn(item.text)
+}
+
 /** When the current sentence started, or 0 if nothing is being spoken. The
  *  voice loop uses this to refuse to interrupt him in his own first syllable. */
 export function speakingSince(): number {
@@ -406,6 +421,9 @@ function shape(text: string): string {
 
 type Item = {
   text: string
+  /** Said ahead of the answer ("working on it") — not part of what he is
+   *  presenting, so it does not move a presentation on. */
+  filler?: boolean
   /** Generation starts one sentence ahead, not all at once. */
   audio?: Promise<string | null> | null
 }
@@ -434,7 +452,7 @@ export function createSpeaker(): Speaker {
     const text = shape(sentence)
     if (!text) return
 
-    const item: Item = { text }
+    const item: Item = { text, filler: priority }
     if (priority) {
       // Genuinely ahead of the queue this time. The old `say()` appended to the
       // same chain and only appeared to preempt because it was called when the
@@ -504,6 +522,7 @@ export function createSpeaker(): Speaker {
     try {
       const url = item.audio ? await item.audio : null
       if (cancelled) return
+      announce(item)
       // A failed generation is not a failed turn — drop to the system voice.
       if (url) {
         await playUrl(url, item.text)

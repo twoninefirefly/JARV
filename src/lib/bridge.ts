@@ -1,5 +1,5 @@
 import type { AskHandlers } from './anthropic'
-import type { Blade, Panel } from '../store'
+import type { Blade, Deck, Panel } from '../store'
 import { BRIDGE_WS_URL } from '../config'
 
 /**
@@ -26,6 +26,7 @@ type Frame = {
   message?: string
   panel?: Panel
   blade?: Blade
+  deck?: Deck
   op?: string
   args?: unknown
   id?: string
@@ -95,6 +96,12 @@ export function watchBlades(fn: (blade: Blade) => void) {
  *  so the change is on screen as he says it, which means they cannot ride back
  *  on the turn's result. The op/args pair stays untyped here on purpose — this
  *  module is a transport, and the store is where the shape is decided. */
+let onDeck: ((deck: Deck) => void) | null = null
+/** A presentation — pushed before he starts talking it through. */
+export function watchDeck(fn: (deck: Deck) => void) {
+  onDeck = fn
+}
+
 let onUi: ((op: string, args: any) => void) | null = null
 export function watchUi(fn: (op: string, args: any) => void) {
   onUi = fn
@@ -181,6 +188,8 @@ function dispatch(ws: WebSocket) {
       onPanel?.(msg.panel)
     } else if (msg.type === 'blade' && msg.blade) {
       onBlade?.(msg.blade)
+    } else if (msg.type === 'deck' && msg.deck) {
+      onDeck?.(msg.deck)
     } else if (msg.type === 'capture' && msg.id) {
       const id = msg.id
       const reply = (payload: Record<string, unknown>) => {

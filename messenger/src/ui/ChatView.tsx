@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Direction, EventStatus, EventType, RelationType, type MatrixEvent, type Room } from 'matrix-js-sdk';
 import { EXPIRE_FIELD, acceptIdentity, activityOf, app, bump, loadUntil, mayPin, pinMessage, pinnedMessage, whereAmI, changedIdentities, clock, dayLabel, dmPartner, expireMs, expiresAt, isVisibleEvent, markRead, me, mx, indexLoaded, offline, presenceLine, startCall, useApp, waitingCount, isNotes } from '../mx';
-import { decryptedUrl, uploadEncrypted, useUrl, type EncryptedFile } from '../media';
+import { decryptedUrl, thumbOf, uploadEncrypted, useUrl, type EncryptedFile } from '../media';
 import { Avatar, Icon, Row, Ticks, Toggle, colorFor } from './bits';
 import { roomAvatar, senderName, summarize, systemLine, tickState } from './ChatList';
 import { closeChat, openChat } from './App';
@@ -520,9 +520,9 @@ function Body({ room, ev, votes, onView }: { room: Room; ev: MatrixEvent; votes:
   const mimetype = String(c.info?.mimetype ?? '');
   if (file && c[ONCE_FIELD]) return <OnceBody room={room} ev={ev} onView={onView} />;
   if (file && c.msgtype === 'm.image' && c[CAPTION]) {
-    return <><ImageBody file={file} mimetype={mimetype} w={c.info?.w} h={c.info?.h} onView={onView} /><span className="text caption">{linkify(String(c[CAPTION]))}</span></>;
+    return <><ImageBody file={file} small={thumbOf(c.info)} mimetype={mimetype} w={c.info?.w} h={c.info?.h} onView={onView} /><span className="text caption">{linkify(String(c[CAPTION]))}</span></>;
   }
-  if (file && c.msgtype === 'm.image') return <ImageBody file={file} mimetype={mimetype} w={c.info?.w} h={c.info?.h} onView={onView} />;
+  if (file && c.msgtype === 'm.image') return <ImageBody file={file} small={thumbOf(c.info)} mimetype={mimetype} w={c.info?.w} h={c.info?.h} onView={onView} />;
   if (file && c.msgtype === 'm.video') return <VideoBody file={file} mimetype={mimetype} />;
   if (file && c.msgtype === 'm.audio') return <AudioBody file={file} mimetype={mimetype} duration={Number(c.info?.duration) || 0} />;
   if (file) return <FileBody file={file} name={String(c.body ?? 'Datei')} size={Number(c.info?.size) || 0} />;
@@ -554,12 +554,21 @@ function linkify(text: string): ReactNode[] {
   ).flat();
 }
 
-function ImageBody({ file, mimetype, w, h, onView }: { file: EncryptedFile; mimetype: string; w?: number; h?: number; onView: (url: string) => void }) {
-  const url = useUrl(() => decryptedUrl(file, mimetype), file.url);
+function ImageBody({ file, small, mimetype, w, h, onView }: { file: EncryptedFile; small?: EncryptedFile; mimetype: string; w?: number; h?: number; onView: (url: string) => void }) {
+  // In the chat a small copy is enough; the full photo is fetched when it is opened.
+  const url = useUrl(() => (small ? decryptedUrl(small, 'image/jpeg').catch(() => decryptedUrl(file, mimetype)) : decryptedUrl(file, mimetype)), small?.url ?? file.url);
+  const [opening, setOpening] = useState(false);
+  const open = () => {
+    if (!small || !url) return url && onView(url);
+    if (opening) return;
+    setOpening(true);
+    decryptedUrl(file, mimetype).then(onView, () => onView(url)).finally(() => setOpening(false));
+  };
   const ratio = w && h ? `${w} / ${h}` : '4 / 3';
   return (
     <span className="media-box" style={{ aspectRatio: ratio, width: w && h ? Math.min(280, Math.max(140, (260 * w) / h)) : 240 }}>
-      {url ? <img src={url} alt="Foto" onClick={() => onView(url)} /> : <span className="spinner" />}
+      {url ? <img src={url} alt="Foto" decoding="async" onClick={open} /> : <span className="spinner" />}
+      {opening && <span className="spinner media-opening" />}
     </span>
   );
 }

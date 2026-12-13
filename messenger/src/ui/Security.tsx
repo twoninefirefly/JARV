@@ -154,6 +154,8 @@ export function LockSettings() {
   );
 }
 
+let bioFails = 0;
+
 function BioSheet({ onClose }: { onClose: () => void }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -163,9 +165,16 @@ function BioSheet({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError('');
     if (!(await isCurrentPin(code))) {
+      await new Promise((r) => setTimeout(r, 900));
+      // Guessing the code here must not be easier than on the lock screen.
+      if (++bioFails >= 5) {
+        bioFails = 0;
+        return lockNow();
+      }
       setBusy(false);
       return setError('Der Code stimmt nicht.');
     }
+    bioFails = 0;
     const result = await bioEnable(code, currentSkin().name);
     if (result === 'ok') return onClose();
     setBusy(false);

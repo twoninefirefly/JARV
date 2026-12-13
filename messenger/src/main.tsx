@@ -1,3 +1,4 @@
+import { Component, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
 import { boot, openRoom } from './mx';
@@ -13,7 +14,30 @@ applyBubble();
 applyBackdrop();
 installTilt();
 
-createRoot(document.getElementById('root')!).render(<App />);
+/** If a screen fails to draw, say so and offer a way back instead of a blank page. */
+class Safety extends Component<{ children: ReactNode }, { broken: boolean }> {
+  state = { broken: false };
+  static getDerivedStateFromError(): { broken: boolean } {
+    return { broken: true };
+  }
+  componentDidCatch(error: unknown): void {
+    console.error('screen failed to draw', error);
+  }
+  render(): ReactNode {
+    if (!this.state.broken) return this.props.children;
+    return (
+      <div className="auth">
+        <div className="auth-card">
+          <h2>Da ist etwas schiefgelaufen</h2>
+          <p className="lead">Die Anzeige konnte nicht aufgebaut werden. Deine Nachrichten und Schlüssel sind davon nicht betroffen.</p>
+          <button className="primary" onClick={() => location.reload()}>Neu laden</button>
+        </div>
+      </div>
+    );
+  }
+}
+
+createRoot(document.getElementById('root')!).render(<Safety><App /></Safety>);
 // The app has drawn its first screen; the placeholder from index.html can go.
 document.getElementById('boot')?.remove();
 void boot();

@@ -16,6 +16,8 @@ const STYLE = /(?<![\p{L}\p{N}])(\*[^\s*](?:[^*\n]*[^\s*])?\*|_[^\s_](?:[^_\n]*[
 
 /** Turns the few marks people know from other messengers into styled text. Everything else stays plain. */
 export function styled(text: string, keyBase = 's'): ReactNode[] {
+  // Very long texts stay plain: nobody styles a wall of text, and it keeps drawing quick.
+  if (text.length > 6000 || !/[*_~`]/.test(text)) return [text];
   const out: ReactNode[] = [];
   let at = 0;
   let n = 0;

@@ -72,6 +72,10 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Töne für neue Nachrichten bei offener App, pro Chat wählbar; Farbe der eigenen Nachrichten wählbar
 - Speicher-Übersicht; sanfte Bewegungen (abgeschaltet, wenn das Gerät „Bewegung reduzieren“ meldet)
 
+- Fotos bekommen beim Senden eine kleine, ebenfalls verschlüsselte Kopie; im Chat lädt nur sie, das volle Foto erst beim Öffnen (Einmal-Fotos haben keine Kopie)
+- Fünf falsche Codes an einem gesperrten Chat sperren die ganze App; dort zählen die Versuche endgültig
+- Zeichnet ein Bildschirm nicht, erscheint ein Hinweis mit „Neu laden“ statt einer leeren Seite
+
 Bewusst nicht eingebaut: Link-Vorschau (der Server müsste fremde Seiten abrufen und erführe die Links;
 `url_preview_enabled` bleibt aus), Sprachnachricht als Text (ginge im Browser nur über die Spracherkennung
 des Herstellers, also außer Haus) und Video-Schnitt (im Browser nicht verlässlich auf allen Geräten).

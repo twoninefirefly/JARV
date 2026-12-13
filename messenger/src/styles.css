@@ -1235,3 +1235,5 @@ html[data-bubble] .msg.mine .bubble:not(.media) .ticks { color: inherit; }
 .ink { width: 26px; height: 26px; }
 .paint-row { gap: 6px; }
 .paint-row .chip { padding: 5px 9px; }
+.media-box { position: relative; }
+.media-opening { position: absolute; inset: 0; margin: auto; }

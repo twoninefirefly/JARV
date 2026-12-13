@@ -3,8 +3,8 @@
 // message a chat keeps at its top.
 import { useState, type FormEvent } from 'react';
 import type { MatrixEvent, Room } from 'matrix-js-sdk';
-import { EXPIRE_FIELD, app, bump, dayLabel, dmPartner, expireMs, expiresAt, isExpired, mayPin, me, mx, pinMessage, pinnedMessage, refreshCovers, reportOpened, useApp } from '../mx';
-import { decryptedUrl, useUrl, type EncryptedFile } from '../media';
+import { EXPIRE_FIELD, app, bump, dayLabel, dmPartner, expireMs, expiresAt, isExpired, lockNow, mayPin, me, mx, pinMessage, pinnedMessage, refreshCovers, reportOpened, useApp } from '../mx';
+import { decryptedUrl, thumbOf, useUrl, type EncryptedFile } from '../media';
 import { ONCE_FIELD, POLL_FIELD, VOTE_FIELD, mutedNow, type Poll } from '../shared';
 import { hasPin, isCurrentPin, updateVault, vault, type Star } from '../vault';
 import { Avatar, Icon, Sheet } from './bits';
@@ -213,7 +213,7 @@ export function StarredSheet({ onClose }: { onClose: () => void }) {
                 <span className="chat-row-name">{room.name}</span>
                 <span className="chat-row-time">{dayLabel(s.ts)}</span>
               </span>
-              <span className="chat-row-preview">{s.sender === me() ? 'Du' : senderName(room, s.sender)}: {s.text}</span>
+              <span className="chat-row-preview">{isLockedChat(s.roomId) ? 'Gesperrter Chat' : <>{s.sender === me() ? 'Du' : senderName(room, s.sender)}: {s.text}</>}</span>
             </span>
           </button>
         );
@@ -275,6 +275,9 @@ export async function setLockedChat(roomId: string, on: boolean): Promise<void> 
   bump();
 }
 
+const GATE_TRIES = 5;
+let gateFails = 0;
+
 export function ChatGate({ room }: { room: Room }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -289,8 +292,13 @@ export function ChatGate({ room }: { room: Room }) {
       bump();
       return;
     }
-    // A pause after every wrong try, so guessing takes long.
+    // A pause after every wrong try, so guessing takes long. After a few, the
+    // whole app locks, and there the tries are counted for good.
     await new Promise((r) => setTimeout(r, 900));
+    if (++gateFails >= GATE_TRIES) {
+      gateFails = 0;
+      return lockNow();
+    }
     setCode('');
     setError('Falscher Code.');
     setBusy(false);
@@ -345,8 +353,8 @@ export function OnceBody({ room, ev, onView }: { room: Room; ev: MatrixEvent; on
 
 const LINK = /https?:\/\/[^\s<>"']+/g;
 
-function Thumb({ file, mimetype, onClick }: { file: EncryptedFile; mimetype: string; onClick: () => void }) {
-  const url = useUrl(() => decryptedUrl(file, mimetype), file.url);
+function Thumb({ file, small, mimetype, onClick }: { file: EncryptedFile; small?: EncryptedFile; mimetype: string; onClick: () => void }) {
+  const url = useUrl(() => (small ? decryptedUrl(small, 'image/jpeg').catch(() => decryptedUrl(file, mimetype)) : decryptedUrl(file, mimetype)), small?.url ?? file.url);
   return <button className="media-tile" onClick={onClick} aria-label="Foto im Chat zeigen">{url ? <img src={url} alt="" /> : <span className="spinner" />}</button>;
 }
 
@@ -374,7 +382,7 @@ export function MediaSheet({ room, onClose, onJump }: { room: Room; onClose: () 
             const c = ev.getContent();
             return c.msgtype === 'm.video'
               ? <button key={ev.getId()} className="media-tile video" onClick={() => go(ev)} aria-label="Video im Chat zeigen"><Icon.play /></button>
-              : <Thumb key={ev.getId()} file={c.file} mimetype={String(c.info?.mimetype ?? '')} onClick={() => go(ev)} />;
+              : <Thumb key={ev.getId()} file={c.file} small={thumbOf(c.info)} mimetype={String(c.info?.mimetype ?? '')} onClick={() => go(ev)} />;
           })}
         </div>
       )}

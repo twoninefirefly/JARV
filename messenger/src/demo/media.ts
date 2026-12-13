@@ -40,3 +40,5 @@ export async function uploadEncrypted(file: Blob, name: string, extra: Record<st
   await new Promise((r) => setTimeout(r, 500));
   return { msgtype, body: name, info: { mimetype, size: file.size, ...size }, file: { url: URL.createObjectURL(file) }, ...extra };
 }
+
+export const thumbOf = (_info: unknown): EncryptedFile | undefined => undefined;

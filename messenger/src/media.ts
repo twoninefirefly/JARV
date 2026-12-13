@@ -8,6 +8,16 @@ import { BASE, mx } from './mx';
 export type EncryptedFile = IEncryptedFile & { url: string };
 
 const cache = new Map<string, Promise<string>>();
+// Decrypted pictures stay in memory while they are in use. Beyond this many,
+// the oldest are let go so a long session does not fill the phone's memory.
+const KEEP = 240;
+function keep(key: string, hit: Promise<string>): void {
+  cache.set(key, hit);
+  if (cache.size <= KEEP) return;
+  const [oldest, gone] = cache.entries().next().value!;
+  cache.delete(oldest);
+  void gone.then((url) => URL.revokeObjectURL(url), () => {});
+}
 
 async function download(mxc: string, thumb?: number): Promise<Blob> {
   const m = /^mxc:\/\/([^/]+)\/([^/?#]+)$/.exec(mxc);
@@ -27,7 +37,7 @@ export function plainUrl(mxc: string, thumb = 192): Promise<string> {
   if (!hit) {
     hit = download(mxc, thumb).then((b) => URL.createObjectURL(b));
     hit.catch(() => cache.delete(key));
-    cache.set(key, hit);
+    keep(key, hit);
   }
   return hit;
 }
@@ -42,9 +52,15 @@ export function decryptedUrl(file: EncryptedFile, mimetype: string): Promise<str
       .then((buf) => decryptAttachment(buf, file))
       .then((plain) => URL.createObjectURL(new Blob([plain], { type: safeType(mimetype) })));
     hit.catch(() => cache.delete(key));
-    cache.set(key, hit);
+    keep(key, hit);
   }
   return hit;
+}
+
+/** A small encrypted copy that came with a photo, if it is well-formed. */
+export function thumbOf(info: unknown): EncryptedFile | undefined {
+  const t = (info as { thumbnail_file?: Partial<EncryptedFile> } | undefined)?.thumbnail_file;
+  return t && typeof t.url === 'string' && t.url.startsWith('mxc://') && t.key && t.iv && t.hashes ? (t as EncryptedFile) : undefined;
 }
 
 /** Only let harmless types render inline; everything else becomes a download. */
@@ -92,6 +108,33 @@ async function cleanPhoto(file: Blob): Promise<{ blob: Blob; w: number; h: numbe
   }
 }
 
+/** A small copy for the chat, so the full photo is only fetched when it is opened. */
+async function smallCopy(photo: Blob): Promise<{ blob: Blob; w: number; h: number } | null> {
+  try {
+    const bmp = await createImageBitmap(photo);
+    const scale = Math.min(1, 560 / Math.max(bmp.width, bmp.height));
+    // Not worth a second upload when the photo is small already.
+    if (scale > 0.6 || photo.size < 120_000) {
+      bmp.close();
+      return null;
+    }
+    const w = Math.round(bmp.width * scale);
+    const h = Math.round(bmp.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.72));
+    return blob ? { blob, w, h } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Encrypt and upload a file, returning the message content that points at it. */
 export async function uploadEncrypted(file: Blob, name: string, extra: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
   const photo = await cleanPhoto(file);
@@ -116,7 +159,19 @@ export async function uploadEncrypted(file: Blob, name: string, extra: Record<st
       : mimetype.startsWith('audio/')
         ? 'm.audio'
         : 'm.file';
-  const size = photo ? { w: photo.w, h: photo.h } : undefined;
+  const size: Record<string, unknown> | undefined = photo ? { w: photo.w, h: photo.h } : undefined;
+  // A photo meant to be seen once gets no second copy anywhere.
+  const small = photo && size && !extra['de.kimbo.once'] ? await smallCopy(photo.blob) : null;
+  if (small && size) {
+    try {
+      const enc = await encryptAttachment(await small.blob.arrayBuffer());
+      const up = await mx().uploadContent(new Blob([enc.data], { type: 'application/octet-stream' }), { type: 'application/octet-stream', includeFilename: false });
+      size.thumbnail_file = { ...enc.info, url: up.content_uri };
+      size.thumbnail_info = { w: small.w, h: small.h, mimetype: 'image/jpeg', size: small.blob.size };
+    } catch {
+      // without the small copy the photo simply loads in full
+    }
+  }
   return {
     msgtype,
     body: name,

@@ -15,9 +15,10 @@ import { readRegisterText, writeRegisterText, insertNote, replaceSection } from 
  *     ~/GTA-Clips/gta6 — how many clips are posted and queued, and the last
  *     line of the daily run log, which is where a failed run shows.
  *
- * KDP is not part of it on purpose: the only way to see the bookshelf is a
- * browser run, which costs real money per pass. The daily 19:45 automation
- * covers it.
+ *   - KDP: the short status file the "KDP Tagesbuch" routine writes to
+ *     ~/Claude/kdp-stand.md after each run. The bookshelf itself is never
+ *     opened from here: that takes a browser run, which costs real money per
+ *     pass, so this only relays what the routine last saw.
  *
  * The result replaces one section of the register, "Live-Stand", each hour.
  * Changes in the YouTube numbers are also written as a dated line into the
@@ -127,19 +128,50 @@ function rows(text) {
   return lines.length && /\t/.test(lines[0]) && !/^\d/.test(lines[0]) ? lines.slice(1) : lines
 }
 
+/**
+ * The posting log the GTA routines keep: one row per post, with a header row
+ * naming the columns (ID, SLOT, KANAL, STATUS, POSTID, LINK, EINGEREICHT).
+ * Read by header name so a column added later does not shift everything. Post
+ * IDs and links stay out of the register — they are noise to say aloud.
+ */
+export function postLogLines(text) {
+  const lines = text.split('\n').filter((l) => l.trim())
+  if (!lines.length) return ['- Post-Log: leer']
+  const head = lines[0].split('\t').map((h) => h.trim().toUpperCase())
+  const col = (name) => head.indexOf(name)
+  const [iSlot, iKanal, iStatus, iEin] = ['SLOT', 'KANAL', 'STATUS', 'EINGEREICHT'].map(col)
+  if (iSlot < 0 || iKanal < 0) return [`- Post-Log: ${lines.length} Zeilen (Spalten nicht erkannt)`]
+  const data = lines.slice(1).map((l) => l.split('\t'))
+  const pick = (r, i) => (i >= 0 ? String(r[i] ?? '').trim() : '')
+  const out = [`- Post-Log: ${data.length} Posts eingetragen`]
+  for (const r of data.slice(-4)) {
+    const ein = pick(r, iEin)
+    out.push(
+      `  - ${pick(r, iSlot)} ${pick(r, iKanal)}: ${pick(r, iStatus) || '?'}` +
+        (ein && ein !== '-' ? `, eingereicht: ${ein.slice(0, 60)}` : ''),
+    )
+  }
+  return out
+}
+
 function gtaLines() {
   const out = []
-  const tiktok = fileInfo(join(GTA_DIR, 'upload', 'tiktok-log.tsv'))
-  out.push(
-    tiktok
-      ? `- TikTok-Log: ${rows(tiktok.text).length} Einträge, zuletzt geändert ${when(tiktok.mtime)}`
-      : '- TikTok-Log: nicht gefunden',
-  )
+  const posts = fileInfo(join(GTA_DIR, 'upload', 'post-log.tsv'))
+  if (posts) out.push(...postLogLines(posts.text))
+  else {
+    // The older single-channel log, from before both channels posted twice a day.
+    const tiktok = fileInfo(join(GTA_DIR, 'upload', 'tiktok-log.tsv'))
+    out.push(
+      tiktok
+        ? `- TikTok-Log: ${rows(tiktok.text).length} Einträge, zuletzt geändert ${when(tiktok.mtime)}`
+        : '- Post-Log: nicht gefunden',
+    )
+  }
   const queue = fileInfo(join(GTA_DIR, 'upload', 'warteschlange.tsv'))
   out.push(
     queue
-      ? `- YouTube-Warteschlange: ${rows(queue.text).length} Zeilen, zuletzt geändert ${when(queue.mtime)}`
-      : '- YouTube-Warteschlange: nicht gefunden',
+      ? `- Clip-Warteschlange: ${rows(queue.text).length} Zeilen, zuletzt geändert ${when(queue.mtime)}`
+      : '- Clip-Warteschlange: nicht gefunden',
   )
   const log = fileInfo(join(GTA_DIR, 'tageslauf-log.md'))
   if (log) {
@@ -151,12 +183,31 @@ function gtaLines() {
   return out
 }
 
+/**
+ * The KDP status file. The KDP routine works in the cloud and keeps its real
+ * records in the claude.ai project, which this machine cannot read — so at the
+ * end of each run it writes a short plain summary here instead. Copied in as
+ * it stands, clipped, never interpreted.
+ */
+const KDP_FILE = process.env.JARVIS_KDP_FILE ?? join(homedir(), 'Claude', 'kdp-stand.md')
+
+export function kdpLines(file = fileInfo(KDP_FILE)) {
+  if (!file) return null
+  const body = file.text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 15)
+    .map((l) => `  - ${l.replace(/^[-*#\s]+/, '').slice(0, 160)}`)
+  return [`- KDP (Datei der Automation, geändert ${when(file.mtime)}):`, ...body]
+}
+
 /** Last numbers seen per channel, to tell a change from an hour of nothing. */
 const previous = new Map()
 
 export async function runStandCheck() {
   const now = new Date()
-  const lines = [`- Geprüft: ${when(now)} (läuft stündlich, solange GEHIRN offen ist; KDP nicht enthalten)`]
+  const lines = [`- Geprüft: ${when(now)} (läuft stündlich, solange GEHIRN offen ist)`]
   const changes = []
 
   for (const ch of CHANNELS) {
@@ -179,6 +230,7 @@ export async function runStandCheck() {
   }
 
   lines.push(...gtaLines())
+  lines.push(...(kdpLines() ?? ['- KDP: noch keine Stand-Datei (~/Claude/kdp-stand.md), die schreibt die Automation „KDP Tagesbuch“']))
 
   let text = readRegisterText() ?? '# Projekt-Register\n'
   text = replaceSection(text, 'Live-Stand (automatisch)', lines.join('\n'))

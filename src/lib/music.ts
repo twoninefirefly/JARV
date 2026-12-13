@@ -63,8 +63,10 @@ const LEVEL: Record<Cue, number> = {
    * 0.1 is the compromise that respects the ordering. The intro carries; the
    * track is present underneath it rather than beside it.
    */
-  ambient: 0.1,
-  work: 0.11,
+  ambient: 0.06,
+  // Was 0.11, and under a spoken answer that read as "the music is too loud":
+  // it is a texture to fill a tool's silence, not something to listen to.
+  work: 0.045,
 }
 
 /**
@@ -77,7 +79,36 @@ const want: Record<Cue, number> = { 'boot-music': 0, ambient: 0, work: 0 }
 
 let ducked = false
 /** How far the bed drops under the voice. */
-const DUCK = 0.35
+const DUCK = 0.2
+
+/**
+ * Music off altogether — M toggles it, and the choice survives a reload. The
+ * start-up sound is exempt: it is the one cue that is an event, not a bed.
+ */
+let muted = (() => {
+  try {
+    return localStorage.getItem('gehirn.music') === 'off'
+  } catch {
+    return false
+  }
+})()
+
+export function isMuted() {
+  return muted
+}
+
+export function toggleMute(): boolean {
+  muted = !muted
+  try {
+    localStorage.setItem('gehirn.music', muted ? 'off' : 'on')
+  } catch {
+    /* private window — the toggle still works for this page */
+  }
+  ;(['ambient', 'work'] as Cue[]).forEach((c) => {
+    if (tracks.has(c)) fadeTo(c, level(c), 300)
+  })
+  return muted
+}
 
 function track(cue: Cue): Track | null {
   if (!enabled || missing.has(cue)) return null
@@ -130,6 +161,7 @@ export function enable() {
  * headroom being made.
  */
 function level(cue: Cue): number {
+  if (muted && cue !== 'boot-music') return 0
   return ducked && cue !== 'boot-music' ? want[cue] * DUCK : want[cue]
 }
 

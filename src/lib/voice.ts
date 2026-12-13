@@ -508,6 +508,7 @@ async function startElevenVoice(h: VoiceHandlers): Promise<Voice> {
    * himself.
    */
   let trusted = true
+  let deafSegment = false
 
   /**
    * Transcripts become turns here rather than one-per-segment.
@@ -616,6 +617,10 @@ async function startElevenVoice(h: VoiceHandlers): Promise<Voice> {
       diag.mode = mode
       diag.sessions++
       trusted = true
+      // Begun while deaf — which includes the space bar being held, when the
+      // push-to-talk recorder is taking this same speech. Transcribing it here
+      // as well would answer the same question twice.
+      deafSegment = mode === 'deaf'
       if (mode === 'deaf') return
       // Standing down mid-thought throws the thought away with it. Otherwise
       // held text would surface as the opening of the *next* conversation.
@@ -634,6 +639,7 @@ async function startElevenVoice(h: VoiceHandlers): Promise<Voice> {
       }
     },
     onEnd: (blob) => {
+      if (deafSegment) return
       pendingAudio.push({ blob, trusted })
       void drain()
     },

@@ -8,7 +8,7 @@ import { Ignition } from './ui/Ignition'
 import { Diagnostics } from './ui/Diagnostics'
 import { useStore } from './store'
 import { startVoice, type Voice, type VoiceMode } from './lib/voice'
-import { createSpeaker, cycleVoice, currentVoiceName } from './lib/tts'
+import { createSpeaker, cycleVoice, currentVoiceName, onSentence } from './lib/tts'
 import * as sfx from './lib/sfx'
 import * as music from './lib/music'
 import * as hands from './lib/hands'
@@ -33,6 +33,7 @@ import {
   type Msg,
 } from './lib/brain'
 import { startAnalyser, micLevel } from './lib/audio'
+import { startHold, type Hold } from './lib/ptt'
 import { probeCapabilities } from './lib/capabilities'
 import { env } from './config'
 
@@ -104,6 +105,12 @@ export default function App() {
    */
   const skipIntro = useRef<(() => void) | null>(null)
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** Push-to-talk: the recording while the space bar is held. */
+  const holding = useRef<Hold | null>(null)
+  /** Space is down but the recorder is still starting. */
+  const holdPending = useRef(false)
+  /** Space came up before the recorder had started. */
+  const releasedEarly = useRef(false)
   const voicePoll = useRef<ReturnType<typeof setInterval> | null>(null)
 
   // -- helpers --------------------------------------------------------------
@@ -179,6 +186,22 @@ export default function App() {
     let filled = false
 
     /**
+     * The transcript follows the voice, not the stream.
+     *
+     * The model writes far faster than anyone speaks, so appending each delta
+     * as it arrived put whole paragraphs on screen while he was still on his
+     * first sentence — reading ahead of him, which made the voice feel late.
+     * Each sentence now appears as he starts saying it. What he never got to
+     * say (no voice at all) is filled in once the answer is over.
+     */
+    let shown = ''
+    const offSentence = onSentence((sentence) => {
+      if (stale() || !started) return
+      store.getState().appendToLastTurn((shown ? ' ' : '') + sentence)
+      shown += (shown ? ' ' : '') + sentence
+    })
+
+    /**
      * Break the silence while he thinks.
      *
      * The filler below only fires when a tool runs. A question needing no tool
@@ -207,7 +230,6 @@ export default function App() {
             music.working(false)
             store.getState().pushTurn({ id: turnId, role: 'jarvis', text: '' })
           }
-          store.getState().appendToLastTurn(delta)
           spk.push(delta)
         },
         onTool: (name) => {
@@ -244,6 +266,8 @@ export default function App() {
 
       await spk.end()
       if (stale()) return
+      // Nothing was voiced — no speech engine worked — so show it all.
+      if (!shown && text.trim()) store.getState().appendToLastTurn(text.trim())
       sfx.play('done')
     } catch (err) {
       if (stale()) return
@@ -253,6 +277,7 @@ export default function App() {
         .getState()
         .setError(err instanceof Error ? err.message : 'Etwas ist schiefgelaufen.')
     } finally {
+      offSentence()
       clearTimeout(holdover)
       if (!stale()) {
         speaker.current = null
@@ -271,10 +296,75 @@ export default function App() {
     }
   }
 
+  // -- push-to-talk ---------------------------------------------------------
+
+  /**
+   * Space down: he stops whatever he is doing and listens until it comes up.
+   * Nothing is guessed — letting go is the end of the sentence.
+   */
+  const beginHold = async () => {
+    if (holding.current || holdPending.current) return
+    holdPending.current = true
+    releasedEarly.current = false
+    clearIdle()
+    skipFilm()
+    const s = store.getState()
+    s.setError(null)
+    const phase = s.phase
+    silence()
+    if (phase === 'thinking' || phase === 'tooling' || phase === 'speaking') {
+      turn.current++
+      interrupt()
+      s.setActiveTool(null)
+      music.working(false)
+      sfx.duck(false)
+    }
+    music.duck(true)
+    s.setPhase('listening')
+    s.setCaption('● Aufnahme – loslassen zum Senden')
+    sfx.play('listen')
+    try {
+      holding.current = await startHold()
+    } catch (err) {
+      s.setCaption('')
+      s.setError(err instanceof Error ? `Mikrofon: ${err.message}` : 'Mikrofon nicht verfügbar.')
+      goDormant()
+    } finally {
+      holdPending.current = false
+    }
+    if (releasedEarly.current) void endHold()
+  }
+
+  /** Space up: send what was said, straight away. */
+  const endHold = async () => {
+    if (holdPending.current) {
+      releasedEarly.current = true
+      return
+    }
+    const h = holding.current
+    if (!h) return
+    holding.current = null
+    const s = store.getState()
+    s.setCaption('…')
+    try {
+      const said = await h.finish()
+      s.setCaption('')
+      if (said) void respond(said)
+      else goDormant()
+    } catch (err) {
+      s.setCaption('')
+      s.setError(err instanceof Error ? err.message : 'Spracherkennung fehlgeschlagen.')
+      goDormant()
+    }
+  }
+
   // -- voice events ---------------------------------------------------------
 
   /** What the voice loop should do with what it hears, derived from phase. */
   const mode = (): VoiceMode => {
+    // The space bar is down: the push-to-talk recorder is taking this speech,
+    // and the always-on loop must not take it a second time.
+    if (holding.current || holdPending.current) return 'deaf'
     switch (store.getState().phase) {
       case 'offline':
       case 'boot':
@@ -780,6 +870,13 @@ export default function App() {
         return
       }
 
+      // M switches the music off and on, and remembers it.
+      if (e.key === 'm' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault()
+        music.toggleMute()
+        return
+      }
+
       // T speaks a fixed line, bypassing the wake word, the recogniser and the
       // model entirely. When "I can't hear him" is the report, this is the one
       // keypress that separates a broken voice engine from a broken voice loop
@@ -826,22 +923,33 @@ export default function App() {
         void powerOn()
       } else if (phase === 'boot') {
         /* between the intro ending and going live — a moment, nothing to do */
-      } else if (
-        phase === 'thinking' ||
-        phase === 'tooling' ||
-        phase === 'speaking'
-      ) {
-        onSpeechStart()
-        listen(AWAIT_SPEECH_MS)
       } else {
-        onWake('')
+        // Held, not tapped: speak while it is down, let go to send.
+        void beginHold()
       }
     }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return
+      if (holding.current || holdPending.current) {
+        e.preventDefault()
+        void endHold()
+      }
+    }
+    // Focus leaving the window mid-hold would swallow the key-up: treat it as
+    // letting go, rather than recording until the next press.
+    const onBlur = () => {
+      if (holding.current || holdPending.current) void endHold()
+    }
     window.addEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
 
     return () => {
       cancelAnimationFrame(raf)
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+      holding.current?.cancel()
       clearIdle()
       if (voicePoll.current) clearInterval(voicePoll.current)
       voice.current?.stop()

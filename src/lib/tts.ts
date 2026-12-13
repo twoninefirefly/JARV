@@ -424,7 +424,10 @@ type Item = {
   /** Said ahead of the answer ("working on it") — not part of what he is
    *  presenting, so it does not move a presentation on. */
   filler?: boolean
-  /** Generation starts one sentence ahead, not all at once. */
+  /** The sentence before it in the same answer. Sent along so the voice
+   *  carries its intonation across the join instead of starting cold. */
+  prev?: string
+  /** Generation starts a couple of sentences ahead, not all at once. */
   audio?: Promise<string | null> | null
 }
 
@@ -445,6 +448,8 @@ export function createSpeaker(): Speaker {
     for (const r of waiting) r()
   }
 
+  let lastSpoken = ''
+
   const enqueue = (sentence: string, priority = false) => {
     if (cancelled) return
     // Shape once here so both engines get the same text — stripped markdown,
@@ -452,7 +457,8 @@ export function createSpeaker(): Speaker {
     const text = shape(sentence)
     if (!text) return
 
-    const item: Item = { text, filler: priority }
+    const item: Item = { text, filler: priority, prev: priority ? undefined : lastSpoken || undefined }
+    if (!priority) lastSpoken = text
     if (priority) {
       // Genuinely ahead of the queue this time. The old `say()` appended to the
       // same chain and only appeared to preempt because it was called when the
@@ -465,7 +471,7 @@ export function createSpeaker(): Speaker {
   }
 
   /** null means "no audio pipeline, use the system voice directly". */
-  function synthesise(text: string): Promise<string | null> | null {
+  function synthesise(text: string, prev?: string): Promise<string | null> | null {
     // Prefer the ElevenLabs voice whenever the bridge reports it is available —
     // for a demo the timbre is worth the round trip, and this is what makes the
     // premium path automatic with no flag to set. It falls back to the browser
@@ -478,7 +484,7 @@ export function createSpeaker(): Speaker {
       // ElevenLabs, which makes the one field naming the engine useless
       // exactly when you are trying to work out which engine is at fault.
       diag.engine = 'elevenlabs'
-      return fetchCloudAudio(text).catch(() => null)
+      return fetchCloudAudio(text, prev).catch(() => null)
     }
     if (TTS_ENGINE === 'kokoro' && !kokoro.isUnavailable()) {
       diag.engine = 'kokoro'
@@ -490,7 +496,7 @@ export function createSpeaker(): Speaker {
 
   /** Start generating an item's audio if it hasn't begun. */
   const prime = (item: Item | undefined) => {
-    if (item && item.audio === undefined) item.audio = synthesise(item.text)
+    if (item && item.audio === undefined) item.audio = synthesise(item.text, item.prev)
   }
 
   async function pump(): Promise<void> {
@@ -503,10 +509,12 @@ export function createSpeaker(): Speaker {
         if (!item) break
 
         prime(item)
-        // Exactly one sentence ahead. Priming the whole queue fires every
-        // request at once — four parallel cloud POSTs, or four concurrent
-        // generations against a single ONNX session.
+        // Two sentences ahead. One was not enough with the slower, better
+        // German model: a short sentence finished playing before the next had
+        // been generated, and the gap was audible as stutter. Priming the
+        // whole queue would fire every request at once instead.
         prime(queue[0])
+        prime(queue[1])
 
         await speakOne(item)
       }
@@ -832,13 +840,13 @@ export function createSpeaker(): Speaker {
 
 /** Only used when USE_ELEVENLABS is on. Bridge proxy first (it already holds
  *  the key), then a direct key, then null to fall back to the native voice. */
-async function fetchCloudAudio(text: string): Promise<string | null> {
+async function fetchCloudAudio(text: string, prev?: string): Promise<string | null> {
   if (BACKEND === 'bridge') {
     try {
       const res = await fetch(`${BRIDGE_HTTP_URL}/tts`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, prev }),
       })
       if (res.ok) return URL.createObjectURL(await res.blob())
     } catch {

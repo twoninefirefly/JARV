@@ -496,10 +496,15 @@ const TTS_FALLBACK = 'eleven_flash_v2_5'
 let ttsFellBack = false
 
 /** Request body for one sentence on one model. */
-function ttsRequest(text, model) {
+function ttsRequest(text, model, prev) {
   return {
     text,
     model_id: model,
+    // The sentence before this one in the same answer. Each sentence is its
+    // own request, and without context every one starts as if it opened the
+    // conversation — the pitch resets at each join, which is most of why the
+    // voice sounded choppy rather than like one person talking.
+    ...(prev ? { previous_text: prev } : {}),
     // The 2.5-generation models (and v3) take an explicit language, which
     // stops a short German line with an English-looking word in it from being
     // read with English vowels. Multilingual v2 rejects the field, so it is
@@ -902,8 +907,10 @@ const handleRequest = async (req, res) => {
     // Inside a try: this handler is async with nothing catching its rejection,
     // so a malformed body used to take the entire bridge down with it.
     let text
+    let prev
     try {
-      ;({ text } = JSON.parse(body || '{}'))
+      ;({ text, prev } = JSON.parse(body || '{}'))
+      prev = typeof prev === 'string' ? prev.slice(-400) : undefined
     } catch {
       res.writeHead(400, cors)
       return res.end('bad json')
@@ -928,7 +935,7 @@ const handleRequest = async (req, res) => {
           {
             method: 'POST',
             headers: { 'xi-api-key': key, 'content-type': 'application/json' },
-            body: JSON.stringify(ttsRequest(text, model)),
+            body: JSON.stringify(ttsRequest(text, model, prev)),
           },
         )
       // Once refused, stop asking: retrying the refused model first on every

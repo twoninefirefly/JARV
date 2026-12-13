@@ -4,7 +4,8 @@ import { EXPIRE_CHOICES, activityOf, app, bump, isArchived, isPinned, setArchive
 import { Avatar, Icon, Row, Sheet, Toggle } from './bits';
 import { MediaSheet, isLockedChat, setLockedChat } from './Extras';
 import { BackdropPicker } from './Security';
-import { DaySheet, ExportSheet } from './More';
+import { ChatSearch, DaySheet, ExportSheet } from './More';
+import { updateVault, vault } from '../vault';
 import { chatBackdrop } from '../backdrop';
 import { hasPin } from '../vault';
 import { PersonRow, roomAvatar, usePeople } from './ChatList';
@@ -40,6 +41,9 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
   const [name, setName] = useState(room.name);
   const [confirm, setConfirm] = useState(false);
   const [media, setMedia] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const quiet = Boolean(vault().noReceipts?.includes(room.roomId));
+  const setQuiet = (on: boolean) => void updateVault({ noReceipts: [...(vault().noReceipts ?? []).filter((id) => id !== room.roomId), ...(on ? [room.roomId] : [])] }).then(bump, () => {});
   const [backdrop, setBackdrop] = useState(false);
   const [day, setDay] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -105,6 +109,8 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
 
       <div className="group">
         <Row title="Medien, Dateien, Links" detail="Alles, was in diesem Chat geteilt wurde, auf einer Seite." onClick={() => setMedia(true)} />
+        <Row title="In diesem Chat suchen" detail="Nach Wörtern, Fotos, Links, Dateien oder Sprachnachrichten." onClick={() => setSearching(true)} />
+        <Row title="Lesebestätigung in diesem Chat" detail={app.settings.readReceipts ? 'Ausgeschaltet sieht hier niemand, wann du gelesen hast.' : 'In den Einstellungen für alle Chats ausgeschaltet.'} right={<Toggle label="Lesebestätigung in diesem Chat" on={app.settings.readReceipts && !quiet} onChange={(on) => app.settings.readReceipts && setQuiet(!on)} />} />
         <Row title="Zu einem Tag springen" detail="Direkt zu den Nachrichten eines bestimmten Datums." onClick={() => setDay(true)} />
         <Row title="Chat sichern" detail="Die Texte als Datei, verschlossen mit einem eigenen Passwort." onClick={() => setSaving(true)} />
         <Row title="Hintergrund für diesen Chat" detail={chatBackdrop(room.roomId)?.label ?? 'Wie überall'} onClick={() => setBackdrop(true)} />
@@ -158,6 +164,7 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
         )}
       </div>
       {adding && <AddMember room={room} onClose={() => setAdding(false)} />}
+      {searching && <ChatSearch room={room} onClose={() => (setSearching(false), onClose())} />}
       {media && <MediaSheet room={room} onClose={() => setMedia(false)} onJump={() => (setMedia(false), onClose())} />}
       {day && <DaySheet room={room} onClose={() => setDay(false)} onJump={() => (setDay(false), onClose())} />}
       {saving && <ExportSheet room={room} onClose={() => setSaving(false)} />}

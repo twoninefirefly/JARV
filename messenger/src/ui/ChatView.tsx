@@ -429,6 +429,7 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
   const c = ev.getContent();
   const deleted = ev.isRedacted();
   const media = !deleted && (c.msgtype === 'm.image' || c.msgtype === 'm.video') && !c[ONCE_FIELD] && !c[CAPTION];
+  const isSticker = media && c.msgtype === 'm.image' && Boolean(c[STICKER]);
   const sender = ev.getSender()!;
   const replyTo = !deleted && ev.replyEventId ? room.findEventById(ev.replyEventId) : undefined;
   const reactions = deleted ? [] : reactionsOf(room, ev);
@@ -443,7 +444,7 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
       {group && !mine && <span className="msg-avatar">{last && <Avatar id={sender} name={senderName(room, sender)} mxc={room.getMember(sender)?.getMxcAvatarUrl()} size={28} />}</span>}
       <div className="msg-col">
         <div
-          className={`bubble ${media ? 'media' : ''} ${deleted ? 'is-deleted' : ''}`}
+          className={`bubble ${media ? 'media' : ''} ${isSticker ? 'sticker' : ''} ${deleted ? 'is-deleted' : ''}`}
           onContextMenu={(e) => {
             e.preventDefault();
             if (!picking) onMenu(e.clientX, e.clientY);
@@ -888,51 +889,58 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit, onSelect }: { room:
 
 /** Send a copy of one message to another chat. Nothing of the original travels with it. */
 function ForwardSheet({ from, evs, onClose }: { from: Room; evs: MatrixEvent[]; onClose: () => void }) {
-  const [busy, setBusy] = useState('');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [chosen, setChosen] = useState<string[]>([]);
   const rooms = mx().getRooms()
     .filter((r) => r.getMyMembership() === 'join' && r.roomId !== from.roomId)
     .sort((a, b) => (b.getLastActiveTimestamp() ?? 0) - (a.getLastActiveTimestamp() ?? 0));
 
-  const forward = async (to: Room) => {
-    setBusy(to.roomId);
+  const forward = async () => {
+    setBusy(true);
     setError('');
     try {
-      for (const ev of evs) {
-        const c = { ...ev.getContent() } as Record<string, unknown>;
-        delete c['m.relates_to'];
-        delete c['m.new_content'];
-        delete c['m.mentions'];
-        delete c[EXPIRE_FIELD];
-        const ttl = expireMs(to);
-        if (ttl > 0) c[EXPIRE_FIELD] = ttl;
-        await mx().sendMessage(to.roomId, c as any);
+      for (const to of rooms.filter((r) => chosen.includes(r.roomId))) {
+        for (const ev of evs) {
+          const c = { ...ev.getContent() } as Record<string, unknown>;
+          delete c['m.relates_to'];
+          delete c['m.new_content'];
+          delete c['m.mentions'];
+          delete c[EXPIRE_FIELD];
+          const ttl = expireMs(to);
+          if (ttl > 0) c[EXPIRE_FIELD] = ttl;
+          await mx().sendMessage(to.roomId, c as any);
+        }
       }
       onClose();
-      openChat(to.roomId);
     } catch {
-      setError('Das hat nicht geklappt.');
-      setBusy('');
+      setError('Das hat nicht überall geklappt.');
+      setBusy(false);
     }
   };
 
+  const copies = evs.length > 1 ? `${evs.length} Kopien gehen` : 'Eine Kopie geht';
   return (
     <Sheet title="Weiterleiten" onClose={onClose}>
-      <p className="lead">{evs.length > 1 ? `${evs.length} Kopien gehen` : 'Eine Kopie geht'} in den gewählten Chat. Dort steht nicht, woher {evs.length > 1 ? 'sie kommen' : 'sie kommt'}.</p>
+      <p className="lead">{copies} in jeden gewählten Chat. Dort steht nicht, woher {evs.length > 1 ? 'sie kommen' : 'sie kommt'}.</p>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="group">
         {rooms.length === 0 && <p className="hint">Du hast noch keinen anderen Chat.</p>}
         {rooms.map((r) => {
           const a = roomAvatar(r);
+          const on = chosen.includes(r.roomId);
           return (
-            <button key={r.roomId} className="row" disabled={Boolean(busy)} onClick={() => void forward(r)}>
+            <button key={r.roomId} className="row" role="checkbox" aria-checked={on} disabled={busy} onClick={() => setChosen(on ? chosen.filter((id) => id !== r.roomId) : [...chosen, r.roomId])}>
               <Avatar id={a.id} name={r.name} mxc={a.mxc} size={38} />
               <span className="row-text"><span className="row-title">{r.name}</span></span>
-              {busy === r.roomId && <span className="spinner" />}
+              <span className={`pick ${on ? 'on' : ''}`}><Icon.check /></span>
             </button>
           );
         })}
       </div>
+      <button className="primary" disabled={busy || chosen.length === 0} onClick={() => void forward()}>
+        {busy ? 'Wird gesendet …' : chosen.length > 1 ? `An ${chosen.length} Chats senden` : 'Senden'}
+      </button>
     </Sheet>
   );
 }
@@ -1024,7 +1032,7 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
     }
     if (el) {
       el.style.height = 'auto';
-      el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+      el.style.height = `${Math.min(el.scrollHeight, 124)}px`;
     }
   }, [text, editing, room.roomId]);
 
@@ -1397,6 +1405,23 @@ async function editPhoto(file: Blob, turns: number, ratio: number): Promise<Blob
 }
 
 const ALBUM = 'de.kimbo.album';
+const STICKER = 'de.kimbo.sticker';
+/** A small square with round corners, cut from the middle of a photo. */
+async function stickerOf(photo: Blob): Promise<Blob> {
+  const img = await createImageBitmap(photo);
+  const side = Math.min(img.width, img.height);
+  const size = Math.min(384, side);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d')!;
+  g.beginPath();
+  g.roundRect(0, 0, size, size, size * 0.22);
+  g.clip();
+  g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+  img.close();
+  return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(new File([b], 'Sticker.png', { type: 'image/png' })) : fail(new Error('no picture'))), 'image/png'));
+}
+
 const editable = (f: Blob): boolean => /^image\/(jpeg|png|webp)$/.test(f.type);
 
 function AttachSheet({ files, direct, onClose, onSend }: { files: File[]; direct: boolean; onClose: () => void; onSend: (files: Outgoing[]) => void }) {
@@ -1405,6 +1430,7 @@ function AttachSheet({ files, direct, onClose, onSend }: { files: File[]; direct
   const [crop, setCrop] = useState<(typeof CROPS)[number]>(CROPS[0]);
   const [caption, setCaption] = useState('');
   const [once, setOnce] = useState(false);
+  const [sticker, setSticker] = useState(false);
   const [busy, setBusy] = useState(false);
   const [painting, setPainting] = useState<number | null>(null);
   // The pictures as they will go out, redrawn whenever a turn or the cut changes.
@@ -1436,10 +1462,15 @@ function AttachSheet({ files, direct, onClose, onSend }: { files: File[]; direct
     const out: Outgoing[] = [];
     const albumId = list.filter(({ file }) => file.type.startsWith('image/')).length > 1 ? Math.random().toString(36).slice(2, 10) : '';
     for (const [i, { file, turns }] of list.entries()) {
-      const blob = editable(file) ? await editPhoto(file, turns, crop.ratio).catch(() => file) : file;
+      const asSticker = sticker && single && !once;
+      let blob = editable(file) ? await editPhoto(file, turns, asSticker ? 1 : crop.ratio).catch(() => file) : file;
       const extra: Record<string, unknown> = {};
+      if (asSticker) {
+        blob = await stickerOf(blob).catch(() => blob);
+        extra[STICKER] = true;
+      }
       // The words go under the last picture, so they read as one message with it.
-      if (caption.trim() && i === list.length - 1 && file.type.startsWith('image/')) extra[CAPTION] = caption.trim();
+      if (caption.trim() && !asSticker && i === list.length - 1 && file.type.startsWith('image/')) extra[CAPTION] = caption.trim();
       if (once && single && direct) extra[ONCE_FIELD] = true;
       if (albumId && file.type.startsWith('image/')) extra[ALBUM] = albumId;
       out.push({ blob, name: file.name, extra });
@@ -1477,6 +1508,11 @@ function AttachSheet({ files, direct, onClose, onSend }: { files: File[]; direct
       {single && direct && (
         <div className="group">
           <Row title="Einmal ansehen" detail="Das Foto lässt sich nur ein Mal öffnen und wird danach bei euch beiden gelöscht. Ein Bildschirmfoto kann die App nicht verhindern." right={<Toggle label="Einmal ansehen" on={once} onChange={setOnce} />} />
+        </div>
+      )}
+      {single && !once && (
+        <div className="group">
+          <Row title="Als Sticker senden" detail="Klein, quadratisch mit runden Ecken und ohne Sprechblase." right={<Toggle label="Als Sticker senden" on={sticker} onChange={setSticker} />} />
         </div>
       )}
       <p className="hint">Zusammen {mb < 0.1 ? '<0,1' : mb.toFixed(1)} MB.</p>

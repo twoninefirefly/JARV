@@ -748,7 +748,24 @@ export function chatRooms(): Room[] {
   return mx()
     .getRooms()
     .filter((r) => r.getMyMembership() === 'join')
-    .sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)) || lastActivity(b) - lastActivity(a));
+    .sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)) || pinOrder(a) - pinOrder(b) || lastActivity(b) - lastActivity(a));
+}
+
+/** Where a pinned chat stands among the pinned ones. Chats nobody has moved share one place and fall back to the newest first. */
+const pinOrder = (room: Room): number => {
+  const order = room.tags?.[TAG_PIN]?.order;
+  return typeof order === 'number' ? order : 0.5;
+};
+
+/** Move a pinned chat one place up or down. The order travels with the account, like the pin itself. */
+export async function movePinned(room: Room, step: -1 | 1): Promise<void> {
+  const pinned = chatRooms().filter(isPinned);
+  const at = pinned.indexOf(room);
+  const to = at + step;
+  if (at < 0 || to < 0 || to >= pinned.length) return;
+  [pinned[at], pinned[to]] = [pinned[to], pinned[at]];
+  await Promise.all(pinned.map((r, i) => mx().setRoomTag(r.roomId, TAG_PIN, { order: (i + 1) / (pinned.length + 1) })));
+  bump();
 }
 
 // ---- pinned and archived chats ---------------------------------------------
@@ -988,7 +1005,8 @@ export function markRead(room: Room): void {
   const last = [...events].reverse().find((e) => e.getId()?.startsWith('$'));
   if (!last) return;
   if (room.hasUserReadEvent(me(), last.getId()!) && room.getUnreadNotificationCount() === 0) return;
-  const type = app.settings.readReceipts ? ReceiptType.Read : ReceiptType.ReadPrivate;
+  // Switched off for everyone, or just for this chat: the server still learns the position, the others do not.
+  const type = app.settings.readReceipts && !vault().noReceipts?.includes(room.roomId) ? ReceiptType.Read : ReceiptType.ReadPrivate;
   void mx().sendReadReceipt(last, type).catch(() => {});
 }
 

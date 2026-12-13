@@ -38,6 +38,8 @@ export type Vault = {
   folders?: Folder[];
   /** New chats start with self-deleting messages of this lifetime (ms). */
   defaultBurn?: number;
+  /** Chats in which the others do not see that you have read. */
+  noReceipts?: string[];
   /** Half-written messages, per chat. */
   drafts?: Record<string, string>;
 };

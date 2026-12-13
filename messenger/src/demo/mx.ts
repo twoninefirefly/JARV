@@ -127,6 +127,7 @@ class DemoRoom {
   identityChanged = false;
   expire = 0;
   pinnedChat = false;
+  pinOrder?: number;
   archived = false;
   pinnedEvent: string | null = null;
   markedUnread = false;
@@ -633,7 +634,17 @@ export function lastVisibleEvent(room: any): any {
 
 const lastActivity = (room: DemoRoom): number => lastVisibleEvent(room)?.getTs() ?? room.getLastActiveTimestamp();
 
-export const chatRooms = (): any[] => [...rooms].sort((a, b) => Number(b.pinnedChat) - Number(a.pinnedChat) || lastActivity(b) - lastActivity(a));
+export const chatRooms = (): any[] => [...rooms].sort((a, b) => Number(b.pinnedChat) - Number(a.pinnedChat) || (a.pinOrder ?? 0.5) - (b.pinOrder ?? 0.5) || lastActivity(b) - lastActivity(a));
+
+export async function movePinned(room: any, step: -1 | 1): Promise<void> {
+  const pinned = chatRooms().filter(isPinned);
+  const at = pinned.indexOf(room);
+  const to = at + step;
+  if (at < 0 || to < 0 || to >= pinned.length) return;
+  [pinned[at], pinned[to]] = [pinned[to], pinned[at]];
+  pinned.forEach((r, i) => (r.pinOrder = (i + 1) / (pinned.length + 1)));
+  bump();
+}
 
 export const isPinned = (room: any): boolean => room.pinnedChat;
 export const isArchived = (room: any): boolean => room.archived;

@@ -1275,3 +1275,27 @@ html[data-bubble] .msg.mine .bubble:not(.media) .ticks { color: inherit; }
   .bubble:not(.media):not(.is-deleted) { padding-right: 26px; }
 }
 .menu-wrap { max-height: calc(100dvh - 24px); overflow-y: auto; border-radius: 16px; }
+
+/* The text field in the size people know from their other messenger: one line is 36px high, grows to five lines. */
+.composer { padding: 6px 8px calc(var(--safe-b) + 6px); }
+.composer-row { gap: 4px; }
+.composer textarea { padding: 7px 14px; line-height: 22px; min-height: 36px; max-height: 124px; border-radius: 18px; font-size: calc(17px * var(--text-scale, 1)); }
+.composer .round-btn { width: 36px; height: 36px; }
+
+/* ---- stickers, search hits ---------------------------------------------------------- */
+.bubble.sticker { background: none !important; box-shadow: none !important; padding: 0; border: 0; }
+.bubble.sticker .media-box { width: 150px !important; aspect-ratio: 1 !important; background: none; border-radius: 22%; }
+.bubble.sticker .media-box img { object-fit: contain; }
+.hit-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+.search-hits { max-height: 46dvh; overflow-y: auto; }
+.row[role='checkbox'] .pick { margin-left: auto; }
+
+/* ---- light and fast: no frosted glass, no live blur ---------------------------------- */
+html[data-fx='light'] .glass,
+html[data-fx='light'] .call-actions i { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--chrome) 96%, transparent); }
+html[data-fx='light'] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html[data-fx='light'] .chat::before,
+html[data-fx='light'] .pane-list::before { filter: var(--pattern-tint); opacity: calc(0.3 * var(--pattern-strength, 1)); will-change: auto; }
+html[data-fx='light'] .composer { background: var(--bg); }
+/* Rows far off screen are skipped until they scroll into view. */
+.chat-row { content-visibility: auto; contain-intrinsic-size: auto 72px; }

@@ -87,6 +87,43 @@ export const TEXT_SIZES = [
   { id: 'riesig', label: 'Sehr groß', scale: 1.32 },
 ] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
+
+// ---- how much the screen has to work ----------------------------------------
+// Frosted glass and the blurred picture behind a chat are the two things that cost
+// frames while scrolling. Phones with little power start without them.
+export const EFFECTS = [
+  { id: 'auto', name: 'Automatisch' },
+  { id: 'full', name: 'Alle Effekte' },
+  { id: 'light', name: 'Leicht und schnell' },
+] as const;
+export type Effects = (typeof EFFECTS)[number]['id'];
+const FX_KEY = 'kimbo.fx';
+let fx: Effects = 'auto';
+
+export const currentEffects = (): Effects => fx;
+
+const weakDevice = (): boolean => {
+  const n = navigator as Navigator & { deviceMemory?: number };
+  // Only phones that say themselves that they have little memory. iPhones do not tell and handle the glass well.
+  return (n.deviceMemory !== undefined && n.deviceMemory <= 4) || matchMedia('(prefers-reduced-transparency: reduce)').matches;
+};
+
+export function applyEffects(id?: string): Effects {
+  let wanted = id;
+  try {
+    wanted ??= localStorage.getItem(FX_KEY) ?? undefined;
+  } catch {
+    // no storage in a sandboxed viewer
+  }
+  fx = EFFECTS.find((e) => e.id === wanted)?.id ?? fx;
+  try {
+    localStorage.setItem(FX_KEY, fx);
+  } catch {
+    // see above
+  }
+  document.documentElement.dataset.fx = fx === 'light' || (fx === 'auto' && weakDevice()) ? 'light' : 'full';
+  return fx;
+}
 const SIZE_KEY = 'kimbo.textsize';
 let size: TextSize = TEXT_SIZES[1];
 

@@ -5,7 +5,7 @@ import { updateVault, vault } from '../vault';
 import { Avatar, Icon, Row, Sheet, Toggle } from './bits';
 import { blocked, setBlocked } from './Info';
 import { ActivityEditor } from './Activity';
-import { BUBBLES, TEXT_SIZES, THEMES, applyBubble, applyTextSize, applyTheme, currentBubble, currentTextSize, currentTheme } from '../theme';
+import { BUBBLES, EFFECTS, TEXT_SIZES, THEMES, applyBubble, applyEffects, currentEffects, applyTextSize, applyTheme, currentBubble, currentTextSize, currentTheme } from '../theme';
 import { OpenExportSheet, SecurityCheck, StorageSheet, type Check } from './More';
 import { bioOn } from '../bio';
 import { EXPIRE_CHOICES } from '../mx';
@@ -152,6 +152,18 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
             ))}
           </div>
         </div>
+
+        <h4 className="group-title">Tempo</h4>
+        <div className="group">
+          <div className="row chips-row">
+            {EFFECTS.map((e) => (
+              <button key={e.id} className={`chip ${currentEffects() === e.id ? 'on' : ''}`} aria-pressed={currentEffects() === e.id} onClick={() => (applyEffects(e.id), bump())}>
+                {e.name}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="hint">„Leicht und schnell“ lässt Milchglas und Unschärfe weg. Auf älteren Handys scrollt es damit deutlich flüssiger. „Automatisch“ entscheidet das je nach Gerät.</p>
 
         <h4 className="group-title">Farbe</h4>
         <div className="group">

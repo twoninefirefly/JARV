@@ -66,6 +66,13 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Knopf zurück nach unten mit Zähler für neue Nachrichten; Tipp auf ein Zitat springt zur ursprünglichen Nachricht
 - Entwürfe überleben das Schließen der App, sofern ein App-Code gesetzt ist (nur dann liegt der Speicher verschlüsselt auf dem Gerät)
 - Kleiner Pfeil an jeder Nachricht öffnet das Menü; dort neu: Teilen, Sichern (auch Sprachnachrichten), Text kopieren bei Fotos, Info zur Nachricht
+- Textfeld in gewohnter Größe: eine Zeile 36 px hoch, Schrift 17 px, wächst bis fünf Zeilen
+- Tempo-Einstellung: „Leicht und schnell“ lässt Milchglas und Unschärfe weg (auf schwachen Handys automatisch)
+- Weiterleiten an mehrere Chats auf einmal
+- Suche in einem Chat, eingrenzbar auf Fotos & Videos, Links, Dateien, Sprachnachrichten
+- Sticker aus eigenen Fotos
+- Angeheftete Chats lassen sich nach oben und unten schieben; die Reihenfolge gilt auf allen Geräten
+- Lesebestätigung für einzelne Chats abschaltbar
 - Auf Fotos malen, schreiben und Stellen schwärzen; mehrere Fotos erscheinen als ein Block
 - Kontakt teilen: eine Karte, über die der andere direkt einen Chat beginnt
 - Ordner über der Chatliste (Alle, Ungelesen, Gruppen, eigene); eigene Ordner bleiben auf dem Gerät

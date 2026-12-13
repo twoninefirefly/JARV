@@ -771,3 +771,84 @@ export function Viewer({ room, shown, onClose }: { room: Room; shown: Shown; onC
     </div>
   );
 }
+
+// ---- searching inside one chat ----------------------------------------------------
+
+const KINDS = [
+  { id: 'all', label: 'Alles' },
+  { id: 'photos', label: 'Fotos & Videos' },
+  { id: 'links', label: 'Links' },
+  { id: 'files', label: 'Dateien' },
+  { id: 'voice', label: 'Sprache' },
+] as const;
+
+export function ChatSearch({ room, onClose }: { room: Room; onClose: () => void }) {
+  useApp();
+  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState<(typeof KINDS)[number]['id']>('all');
+  const [busy, setBusy] = useState(false);
+  const direct = dmPartner(room) !== null;
+  const q = query.trim().toLowerCase();
+  const more = Boolean(room.getLiveTimeline().getPaginationToken('b' as never));
+
+  const hits = room.getLiveTimeline().getEvents().filter((ev) => {
+    if (ev.isRedacted() || !isVisibleEvent(ev, direct)) return false;
+    const c = ev.getContent();
+    if (c['de.kimbo.once']) return false;
+    const type = String(c.msgtype ?? '');
+    const text = `${String(c.body ?? '')} ${String(c['de.kimbo.caption'] ?? '')}`;
+    if (kind === 'photos' && type !== 'm.image' && type !== 'm.video') return false;
+    if (kind === 'links' && !/https?:\/\/\S+/i.test(text)) return false;
+    if (kind === 'files' && type !== 'm.file') return false;
+    if (kind === 'voice' && type !== 'm.audio') return false;
+    if (kind === 'all' && !q) return false;
+    return !q || text.toLowerCase().includes(q);
+  }).reverse().slice(0, 200);
+
+  const older = async () => {
+    setBusy(true);
+    await mx().scrollback(room, 200).catch(() => {});
+    setBusy(false);
+    bump();
+  };
+
+  const line = (ev: MatrixEvent): string => {
+    const c = ev.getContent();
+    const caption = String(c['de.kimbo.caption'] ?? '');
+    if (c.msgtype === 'm.image') return caption || 'Foto';
+    if (c.msgtype === 'm.video') return 'Video';
+    if (c.msgtype === 'm.audio') return 'Sprachnachricht';
+    return String(c.body ?? '');
+  };
+
+  return (
+    <Sheet title="In diesem Chat suchen" onClose={onClose}>
+      <div className="field-group"><input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Wort oder Satz" aria-label="Suchwort" /></div>
+      <div className="row chips-row" role="group" aria-label="Eingrenzen">
+        {KINDS.map((k) => <button key={k.id} className={`chip ${kind === k.id ? 'on' : ''}`} aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>{k.label}</button>)}
+      </div>
+      <div className="group search-hits">
+        {hits.map((ev) => (
+          <button
+            key={ev.getId() ?? ev.getTxnId()}
+            className="row"
+            onClick={() => {
+              const id = ev.getId();
+              if (!id) return;
+              onClose();
+              jumpTo(room.roomId, id);
+            }}
+          >
+            <span className="row-text">
+              <span className="row-title">{ev.getSender() === me() ? 'Du' : senderName(room, ev.getSender()!)} · {new Date(ev.getTs()).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+              <span className="row-detail hit-line">{line(ev)}</span>
+            </span>
+          </button>
+        ))}
+        {hits.length === 0 && <p className="hint">{kind === 'all' && !q ? 'Tipp ein Wort ein oder wähl oben, was du suchst.' : 'Nichts gefunden in dem, was bisher geladen ist.'}</p>}
+      </div>
+      {more && <button className="secondary" disabled={busy} onClick={() => void older()}>{busy ? 'Lädt …' : 'Auch in älteren Nachrichten suchen'}</button>}
+      <p className="hint">Gesucht wird nur auf deinem Gerät. Der Server kann deine Nachrichten nicht lesen und deshalb auch nicht durchsuchen.</p>
+    </Sheet>
+  );
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { EventStatus, EventType, type MatrixEvent, type Room } from 'matrix-js-sdk';
-import { app, chatRooms, clock, createGroup, dayLabel, dmPartner, findMessages, isArchived, isMarkedUnread, isOnline, isPinned, markRead, setArchived, setMarkedUnread, setPinned, lastVisibleEvent, me, mx, openDirectChat, searchEnabled, toUserId, useApp, waitingToSend, type Hit } from '../mx';
+import { app, movePinned, chatRooms, clock, createGroup, dayLabel, dmPartner, findMessages, isArchived, isMarkedUnread, isOnline, isPinned, markRead, setArchived, setMarkedUnread, setPinned, lastVisibleEvent, me, mx, openDirectChat, searchEnabled, toUserId, useApp, waitingToSend, type Hit } from '../mx';
 import { Avatar, Icon, Row, Sheet, Ticks } from './bits';
 import { POLL_FIELD } from '../shared';
 import { chatMuted, isLockedChat, jumpTo, muteChat } from './Extras';
@@ -230,11 +230,17 @@ export function ChatList() {
         )}
         {query && <MessageHits query={query} noChats={rooms.length === 0} />}
       </div>
-      {rowMenu && (
+      {rowMenu && (() => { const pinnedRooms = chatRooms().filter(isPinned); return (
         <Sheet title={rowMenu.name} onClose={() => setRowMenu(null)}>
           <div className="group">
             {!isArchived(rowMenu) && (
               <Row title={isPinned(rowMenu) ? 'Nicht mehr anheften' : 'Oben anheften'} detail="Angeheftete Chats bleiben ganz oben in der Liste." onClick={() => (void setPinned(rowMenu, !isPinned(rowMenu)).catch(() => {}), setRowMenu(null))} />
+            )}
+            {isPinned(rowMenu) && pinnedRooms.length > 1 && pinnedRooms[0] !== rowMenu && (
+              <Row title="Weiter nach oben" detail="Eine Stelle höher unter den angehefteten Chats." onClick={() => void movePinned(rowMenu, -1).catch(() => {})} />
+            )}
+            {isPinned(rowMenu) && pinnedRooms.length > 1 && pinnedRooms[pinnedRooms.length - 1] !== rowMenu && (
+              <Row title="Weiter nach unten" detail="Eine Stelle tiefer unter den angehefteten Chats." onClick={() => void movePinned(rowMenu, 1).catch(() => {})} />
             )}
             <Row
               title={isArchived(rowMenu) ? 'Aus dem Archiv holen' : 'Archivieren'}
@@ -259,7 +265,7 @@ export function ChatList() {
           </div>
           <p className="hint">Anheften und Archiv gelten nur für dich. Die anderen im Chat merken davon nichts.</p>
         </Sheet>
-      )}
+      ); })()}
       {composing && <NewChat startGroup={composing === 'group'} onClose={() => setComposing(false)} />}
       {shield && (
         <Sheet title="Dein Schutz" onClose={() => setShield(false)}>

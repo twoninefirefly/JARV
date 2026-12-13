@@ -28,6 +28,7 @@ import { isAbsolute, join, relative, resolve as resolvePath } from 'node:path'
 import { openRemote, proxyError, vetTarget, PROXY_UA } from './net.mjs'
 import { probeUrl, renderPage } from './page.mjs'
 import { handleBuero } from './buero.mjs'
+import { MEMORY_FILE, memoryPromptBlock, memoryServer } from './memory.mjs'
 
 const PORT = Number(process.env.JARVIS_BRIDGE_PORT ?? 8787)
 
@@ -265,6 +266,10 @@ function decideTool(name) {
     // here rather than left to the verb rules below, which read `ui_theme` as
     // a write and would hold the whole surface back behind ALLOW_WRITES.
     if (server === 'jarvis' || server === 'jarvis_ui') return true
+
+    // The project register. Allowed with writes off: its tools take no path
+    // and can only ever touch that one file (see memory.mjs).
+    if (server === 'jarvis_memory') return true
 
     // The browser server gates itself, at construction: chromeServer() only
     // builds the acting tools — click, type, form input, close tab — when
@@ -1096,6 +1101,10 @@ console.log(
     (process.env.JARVIS_VOICE_ID ? '' : ' (default — set JARVIS_VOICE_ID to change it)'),
 )
 console.log(`[jarvis] voice model ${TTS_MODEL}`)
+console.log(
+  `[jarvis] memory ${MEMORY_FILE}` +
+    (memoryPromptBlock().includes('<register>') ? '' : ' (not found yet — he will offer to start one)'),
+)
 console.log(`[jarvis] model ${MODEL} · effort ${EFFORT}`)
 console.log(
   `[jarvis] writes ${ALLOW_WRITES ? 'ENABLED' : 'disabled'}` +
@@ -1311,12 +1320,16 @@ wss.on('connection', (socket, req) => {
         jarvis_chrome: chromeServer({ allowWrites: ALLOW_WRITES }),
         // The camera, which unlike everything else here has to ask and wait.
         jarvis_eyes: visionServer(ask),
+        // The project register: his long-term memory.
+        jarvis_memory: memoryServer(),
       },
       // A plain system prompt, not the claude_code preset. The preset is
       // tuned for a coding agent — verbose, file-oriented, and a large chunk
       // of input tokens on every turn. Replacing it makes the persona stick,
       // keeps answers short enough to speak, and cuts cost per turn.
-      systemPrompt: SYSTEM_PROMPT,
+      // Plus the project register, read fresh for every conversation, so he
+      // knows the user's projects and automations without being asked to look.
+      systemPrompt: SYSTEM_PROMPT + memoryPromptBlock(),
       // Run from the home directory so project-scoped MCP servers don't shadow
       // the global ones, and so file tools have a sane root.
       cwd: homedir(),

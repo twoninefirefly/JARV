@@ -121,7 +121,7 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
         <LockSettings />
         <div className="group">
           <Row title="Erscheinungsbild" detail={`Die App heißt auf diesem Gerät „${currentSkin().name}“.`} onClick={() => setSkins(true)} />
-          <Row title="Hintergrund" detail={`Muster hinter den Nachrichten: ${currentBackdrop().label}.`} onClick={() => setBackdrop(true)} />
+          <Row title="Chat-Hintergrund" detail={`Vorlage: ${currentBackdrop().label}. Tippen zum Ändern.`} onClick={() => setBackdrop(true)} />
         </div>
 
         <h4 className="group-title">Farbe</h4>

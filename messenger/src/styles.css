@@ -912,16 +912,15 @@ html[data-theme='midnight'] body::before, html[data-theme='midnight'] .pane-chat
 
 /* ---- the plain background: a quiet glow in the colour of the look ---------- */
 
-html[data-backdrop='schlicht'] body::before,
-html[data-backdrop='schlicht'] .pane-chat::before,
-.thumb-schlicht {
+html:not([data-backdrop='kein']) body::before,
+html:not([data-backdrop='kein']) .pane-chat::before {
   background-image:
     radial-gradient(120% 55% at 50% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 72%),
     radial-gradient(80% 45% at 100% 100%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%) !important;
   filter: none !important;
 }
-html[data-backdrop='schlicht'] .pane-chat::before { opacity: 1; }
-.thumb-schlicht, .thumb-kein { background-color: var(--bg) !important; }
+html:not([data-backdrop='kein']) .pane-chat::before { opacity: 1; }
+.thumb-kein { background-color: var(--bg) !important; }
 
 /* ---- Pink: dark berry, soft and round ------------------------------------- */
 
@@ -992,7 +991,7 @@ html[data-theme='creme'], html[data-theme='creme'] body { background: var(--bg);
 :root[data-theme='creme'] .list-head h1, :root[data-theme='creme'] .sheet-head h2 { font-weight: 700; letter-spacing: -0.01em; }
 /* The engraved pictures are drawn light on black; on paper they are turned over. */
 html[data-theme='creme'] body::before, html[data-theme='creme'] .pane-chat::before { filter: invert(1) sepia(0.5); mix-blend-mode: multiply; }
-html[data-theme='creme'][data-backdrop='schlicht'] body::before, html[data-theme='creme'][data-backdrop='schlicht'] .pane-chat::before { mix-blend-mode: normal; }
+html[data-theme='creme']:not([data-backdrop='kein']) body::before, html[data-theme='creme']:not([data-backdrop='kein']) .pane-chat::before { mix-blend-mode: normal; }
 html[data-theme='pink'] body::before, html[data-theme='pink'] .pane-chat::before { filter: sepia(0.7) saturate(2.2) hue-rotate(285deg); }
 :root[data-theme='creme'] .shield-pill { background: #fbf6ea; color: var(--label2); box-shadow: 0 0 0 0.5px var(--glass-edge), 0 4px 14px rgba(82, 56, 24, 0.14); }
 :root[data-theme='creme'] .shield-pill b { color: var(--label); }
@@ -1068,24 +1067,27 @@ html[data-theme='pink'] body::before, html[data-theme='pink'] .pane-chat::before
 @media (prefers-reduced-motion: reduce) { .msg.flash .bubble { animation-duration: 0.01s; } .poll-opt i { transition: none; } }
 
 /* ---- the engraved picture ----------------------------------------------------
-   Sharp behind the lock screen and the home screen. Behind an open chat it is
-   heavily blurred and faint, so the text on top stays easy to read. */
+   Sharp behind the lock screen. Behind the chat list and an open chat it is
+   heavily blurred, so names and text on top stay easy to read. */
 :root { --pattern-tint: brightness(1); }
 html[data-theme='gold'] { --pattern-tint: sepia(0.6) saturate(1.6) hue-rotate(-14deg); }
 html[data-theme='midnight'] { --pattern-tint: hue-rotate(185deg) saturate(1.1); }
 html[data-theme='pink'] { --pattern-tint: sepia(0.7) saturate(2.2) hue-rotate(285deg); }
 html[data-theme='creme'] { --pattern-tint: invert(1) sepia(0.5); }
-html[data-backdrop='schlicht'] .pane-list::before,
-html[data-backdrop='schlicht'] .auth.locked::before,
-html[data-backdrop='schlicht'] .chat::before {
+html:not([data-backdrop='kein']) .pane-list::before,
+html:not([data-backdrop='kein']) .auth.locked::before,
+html:not([data-backdrop='kein']) .chat::before {
   content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
-  background: var(--home-pattern, none) center / cover; opacity: 0.6; filter: var(--pattern-tint);
+  background: var(--home-pattern, none) center / cover; opacity: calc(0.6 * var(--pattern-strength, 1)); filter: var(--pattern-tint);
 }
-html[data-backdrop='schlicht'] .auth.locked::before { position: fixed; }
+html:not([data-backdrop='kein']) .auth.locked::before { position: fixed; }
 .auth.locked > * { position: relative; z-index: 1; }
-html[data-backdrop='schlicht'] .chat::before { inset: -28px; opacity: 0.85; filter: var(--pattern-tint) blur(8px); }
+html:not([data-backdrop='kein']) .chat::before,
+html:not([data-backdrop='kein']) .pane-list::before { inset: -28px; opacity: calc(0.85 * var(--pattern-strength, 1)); filter: var(--pattern-tint) blur(8px); }
+.pane-list { overflow: hidden; }
 .chat { overflow: hidden; }
 .chat > .messages, .chat > .composer, .chat > .outbox { position: relative; z-index: 1; }
-html[data-theme='creme'][data-backdrop='schlicht'] .pane-list::before,
-html[data-theme='creme'][data-backdrop='schlicht'] .auth.locked::before { mix-blend-mode: multiply; opacity: 0.5; }
-html[data-theme='creme'][data-backdrop='schlicht'] .chat::before { mix-blend-mode: multiply; opacity: 0.6; }
+html[data-theme='creme']:not([data-backdrop='kein']) .pane-list::before,
+html[data-theme='creme']:not([data-backdrop='kein']) .auth.locked::before { mix-blend-mode: multiply; opacity: calc(0.5 * var(--pattern-strength, 1)); }
+html[data-theme='creme']:not([data-backdrop='kein']) .chat::before,
+html[data-theme='creme']:not([data-backdrop='kein']) .pane-list::before { mix-blend-mode: multiply; opacity: calc(0.6 * var(--pattern-strength, 1)); }

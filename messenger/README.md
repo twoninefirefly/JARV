@@ -27,7 +27,7 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Schwarzes Erscheinungsbild mit graviertem Hintergrundmuster, kurzes Logo beim Öffnen mit Lichtstreifen, installierbar als App
 - Eigene Schriften (Inter für den Text, Jost für Titel und Namenszug), mitgeliefert, kein Nachladen aus dem Netz
 - Sechs Farbstimmungen (Dark Mode, Midnight, Gold, Platin, Pink, Creme), umschaltbar oben in der Leiste und in den Einstellungen; Pink und Creme ändern auch die Formen von Schaltflächen und Sprechblasen, Creme ist das eine helle Aussehen
-- Fünf Hintergründe zur Wahl (Schlicht als Standard: ein ruhiger Schimmer in der gewählten Farbe; dazu Wellen, Bänder, Raster, Ohne), erzeugt mit Seedream 5.5 und als Bilder in `public/backdrops/` abgelegt
+- Chat-Hintergrund mit sieben Vorlagen und „Ohne“ (Einstellungen): scharf auf dem Sperrbildschirm, verschwommen hinter Chatliste und Nachrichten; erzeugt mit Seedream 5.5, als Bilder in `public/backdrops/`
 - Selbstlöschende Nachrichten pro Chat (1 Stunde, 1 Tag, 1 Woche), mit Countdown an der Nachricht
 - Eigener QR-Code zum Abfotografieren, öffnet beim Gegenüber direkt einen Chat
 - App-Sperre mit Code, automatisches Sperren, Inhalt im App-Umschalter verborgen
@@ -47,7 +47,6 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Nachrichten merken (Stern), Liste im Reiter „Du“, bleibt nur auf dem Gerät
 - Eine Nachricht im Chat anpinnen (in Gruppen nur die Verwaltung)
 - Standort senden: ein einzelner Punkt, kein Live-Standort, keine eingebettete Karte
-- Auf dem Startbildschirm (nach dem Entsperren) liegt das gravierte Wellenring-Muster, beim Hintergrund „Schlicht“; offene Chats bleiben ruhig
 - Nachrichten ohne Internet bleiben im Chat stehen und gehen von selbst raus, sobald wieder Verbindung da ist
 - Neutrales Erscheinungsbild: Name und Symbol der App wählbar (Notizen, Kalender, Wetter, Fitness, Musik, Sounds, Podcasts, Rechner; eigene Symbole, keine Kopien fremder Marken)
 - Sicherheitsnummer zum Abgleich mit dem Kontakt, Warnung bei geändertem Schlüssel

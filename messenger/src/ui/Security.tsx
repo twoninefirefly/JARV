@@ -201,8 +201,8 @@ export function SkinPicker({ onClose }: { onClose: () => void }) {
 export function BackdropPicker({ onClose }: { onClose: () => void }) {
   const [active, setActive] = useState(currentBackdrop().id);
   return (
-    <Sheet title="Hintergrund" onClose={onClose}>
-      <p className="lead">Was hinter den Chats liegt. „Schlicht“ ist ein ruhiger Schimmer in deiner Farbe, die anderen sind gravierte Muster.</p>
+    <Sheet title="Chat-Hintergrund" onClose={onClose}>
+      <p className="lead">Such dir eine Vorlage aus. Auf dem Sperrbildschirm ist sie scharf zu sehen, hinter der Chatliste und den Nachrichten verschwommen, damit alles gut lesbar bleibt.</p>
       <div className="backdrops">
         {BACKDROPS.map((b) => (
           <button

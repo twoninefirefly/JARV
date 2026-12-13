@@ -13,7 +13,7 @@ export type Session = {
 };
 
 /** What a notification shows instead of the truth. */
-export type Disguise = { title?: string; body?: string; muted?: boolean };
+export type Disguise = { title?: string; body?: string; muted?: boolean; mutedUntil?: number };
 
 export type Vault = {
   session?: Session;
@@ -28,6 +28,10 @@ export type Vault = {
   hideCallIp?: boolean;
   /** Messages marked to find again. Kept here only, so nobody else learns of them. */
   stars?: Star[];
+  /** One-time photos that were opened, so they are never shown again. */
+  once?: string[];
+  /** Chats that ask for the passcode again before they open. */
+  lockedChats?: string[];
 };
 
 export type Star = { id: string; roomId: string; ts: number; sender: string; text: string; until?: number };

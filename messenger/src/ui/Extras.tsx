@@ -1,14 +1,15 @@
 // The smaller helpers around a chat: jumping to a message, polls, a shared
 // place, who has read a message, messages marked to find again, and the one
 // message a chat keeps at its top.
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import type { MatrixEvent, Room } from 'matrix-js-sdk';
-import { EXPIRE_FIELD, app, bump, dayLabel, expireMs, expiresAt, mayPin, me, mx, pinMessage, pinnedMessage, useApp } from '../mx';
-import { POLL_FIELD, VOTE_FIELD, type Poll } from '../shared';
-import { updateVault, vault, type Star } from '../vault';
+import { EXPIRE_FIELD, app, bump, dayLabel, dmPartner, expireMs, expiresAt, isExpired, mayPin, me, mx, pinMessage, pinnedMessage, refreshCovers, reportOpened, useApp } from '../mx';
+import { decryptedUrl, useUrl, type EncryptedFile } from '../media';
+import { ONCE_FIELD, POLL_FIELD, VOTE_FIELD, mutedNow, type Poll } from '../shared';
+import { hasPin, isCurrentPin, updateVault, vault, type Star } from '../vault';
 import { Avatar, Icon, Sheet } from './bits';
 import { roomAvatar, senderName, summarize } from './ChatList';
-import { openChat } from './App';
+import { closeChat, openChat } from './App';
 
 /** Open the chat and have it scroll to one message. */
 export function jumpTo(roomId: string, eventId: string): void {
@@ -236,5 +237,167 @@ export function PinnedBanner({ room }: { room: Room }) {
       </button>
       {mayPin(room) && <button className="round-btn small" aria-label="Nicht mehr anpinnen" onClick={() => void pinMessage(room, null).catch(() => {})}><Icon.close /></button>}
     </div>
+  );
+}
+
+// ---- silence for a while ---------------------------------------------------
+
+export const chatMuted = (roomId: string): boolean => mutedNow(vault().notify.perChat[roomId]);
+
+/** Until when the chat stays silent: a time, 'always', or null to let it ring again. */
+export async function muteChat(roomId: string, until: number | 'always' | null): Promise<void> {
+  const perChat = { ...vault().notify.perChat };
+  const own = { ...(perChat[roomId] ?? {}) };
+  delete own.muted;
+  delete own.mutedUntil;
+  if (until === 'always') own.muted = true;
+  else if (until) own.mutedUntil = until;
+  if (Object.keys(own).length === 0) delete perChat[roomId];
+  else perChat[roomId] = own;
+  await updateVault({ notify: { ...vault().notify, perChat } });
+  await refreshCovers();
+  bump();
+}
+
+// ---- chats that ask for the code again -------------------------------------
+
+const unlockedChats = new Set<string>();
+
+/** Whenever the app itself locks or signs out, every such chat closes again. */
+export const relockChats = (): void => unlockedChats.clear();
+export const isLockedChat = (roomId: string): boolean => hasPin() && (vault().lockedChats ?? []).includes(roomId);
+export const chatNeedsCode = (roomId: string): boolean => isLockedChat(roomId) && !unlockedChats.has(roomId);
+
+export async function setLockedChat(roomId: string, on: boolean): Promise<void> {
+  const rest = (vault().lockedChats ?? []).filter((id) => id !== roomId);
+  if (on) unlockedChats.add(roomId);
+  await updateVault({ lockedChats: on ? [...rest, roomId] : rest });
+  bump();
+}
+
+export function ChatGate({ room }: { room: Room }) {
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || !code) return;
+    setBusy(true);
+    setError('');
+    if (await isCurrentPin(code)) {
+      unlockedChats.add(room.roomId);
+      bump();
+      return;
+    }
+    // A pause after every wrong try, so guessing takes long.
+    await new Promise((r) => setTimeout(r, 900));
+    setCode('');
+    setError('Falscher Code.');
+    setBusy(false);
+  };
+  return (
+    <div className="chat">
+      <header className="chat-head glass">
+        <button className="round-btn back" onClick={closeChat} aria-label="Zurück"><Icon.back /></button>
+        <span className="chat-head-text"><span className="chat-head-name">{room.name}</span><span className="chat-head-sub">gesperrt</span></span>
+      </header>
+      <form className="chat-gate" onSubmit={submit}>
+        <span className="gate-icon"><Icon.lock /></span>
+        <h3>Dieser Chat ist gesperrt</h3>
+        <p>Gib den Code deiner App ein, um ihn zu öffnen.</p>
+        <div className="field-group"><input type="password" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code" aria-label="Code für diesen Chat" autoComplete="off" autoFocus /></div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="primary" disabled={busy || !code}>Öffnen</button>
+      </form>
+    </div>
+  );
+}
+
+// ---- a photo for one look --------------------------------------------------
+
+export const onceUsed = (id: string | undefined): boolean => Boolean(id) && (vault().once ?? []).includes(id!);
+
+export function OnceBody({ room, ev, onView }: { room: Room; ev: MatrixEvent; onView: (url: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const c = ev.getContent();
+  const mine = ev.getSender() === me();
+  if (ev.isRedacted() || onceUsed(ev.getId())) return <span className="once used"><Icon.once /> Einmal-Foto · geöffnet</span>;
+  if (mine) return <span className="once"><Icon.once /> Einmal-Foto · noch nicht geöffnet</span>;
+  const open = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const url = await decryptedUrl(c.file as EncryptedFile, String(c.info?.mimetype ?? ''));
+      onView(url);
+      await reportOpened(room, ev);
+    } catch {
+      setBusy(false);
+    }
+  };
+  return (
+    <button className="once open" onClick={() => void open()} disabled={busy}>
+      <Icon.once /> <span><b>Foto</b> · einmal ansehen</span>
+    </button>
+  );
+}
+
+// ---- everything shared in a chat, on one page ------------------------------
+
+const LINK = /https?:\/\/[^\s<>"']+/g;
+
+function Thumb({ file, mimetype, onClick }: { file: EncryptedFile; mimetype: string; onClick: () => void }) {
+  const url = useUrl(() => decryptedUrl(file, mimetype), file.url);
+  return <button className="media-tile" onClick={onClick} aria-label="Foto im Chat zeigen">{url ? <img src={url} alt="" /> : <span className="spinner" />}</button>;
+}
+
+export function MediaSheet({ room, onClose, onJump }: { room: Room; onClose: () => void; onJump: () => void }) {
+  const [tab, setTab] = useState<'fotos' | 'dateien' | 'links'>('fotos');
+  const events = room.getLiveTimeline().getEvents().filter((ev) => !ev.isRedacted() && !isExpired(ev) && ev.getContent().msgtype && ev.getId()).reverse();
+  const photos = events.filter((ev) => ev.getContent().file && ['m.image', 'm.video'].includes(String(ev.getContent().msgtype)) && !ev.getContent()[ONCE_FIELD]).slice(0, 60);
+  const files = events.filter((ev) => ev.getContent().file && ['m.file', 'm.audio'].includes(String(ev.getContent().msgtype)) && !ev.getContent()['org.matrix.msc3245.voice']);
+  const links = events.flatMap((ev) => (ev.getContent().msgtype === 'm.text' ? (String(ev.getContent().body ?? '').match(LINK) ?? []).map((url) => ({ ev, url })) : []));
+  const go = (ev: MatrixEvent) => {
+    onJump();
+    jumpTo(room.roomId, ev.getId()!);
+  };
+  const who = (ev: MatrixEvent) => `${ev.getSender() === me() ? 'Du' : senderName(room, ev.getSender()!)} · ${dayLabel(ev.getTs())}`;
+  return (
+    <Sheet title="Medien, Dateien, Links" onClose={onClose}>
+      <div className="row chips-row media-tabs">
+        {([['fotos', `Fotos (${photos.length})`], ['dateien', `Dateien (${files.length})`], ['links', `Links (${links.length})`]] as const).map(([id, label]) => (
+          <button key={id} className={`chip ${tab === id ? 'on' : ''}`} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </div>
+      {tab === 'fotos' && (
+        <div className="media-grid">
+          {photos.map((ev) => {
+            const c = ev.getContent();
+            return c.msgtype === 'm.video'
+              ? <button key={ev.getId()} className="media-tile video" onClick={() => go(ev)} aria-label="Video im Chat zeigen"><Icon.play /></button>
+              : <Thumb key={ev.getId()} file={c.file} mimetype={String(c.info?.mimetype ?? '')} onClick={() => go(ev)} />;
+          })}
+        </div>
+      )}
+      {tab === 'dateien' && (
+        <div className="group">
+          {files.map((ev) => (
+            <button className="row" key={ev.getId()} onClick={() => go(ev)}>
+              <span className="row-text"><span className="row-title">{String(ev.getContent().body ?? 'Datei')}</span><span className="row-detail">{who(ev)}</span></span>
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === 'links' && (
+        <div className="group">
+          {links.map(({ ev, url }, i) => (
+            <button className="row" key={i} onClick={() => go(ev)}>
+              <span className="row-text"><span className="row-title link-line">{url}</span><span className="row-detail">{who(ev)}</span></span>
+            </button>
+          ))}
+        </div>
+      )}
+      {((tab === 'fotos' && photos.length === 0) || (tab === 'dateien' && files.length === 0) || (tab === 'links' && links.length === 0)) && <p className="lead">Hier ist noch nichts.</p>}
+      <p className="hint">Gezeigt wird, was dieses Gerät vom Chat schon geladen hat. {dmPartner(room) ? '' : 'Das gilt für alle in der Gruppe gleich. '}Ein Tipp springt zur Nachricht.</p>
+    </Sheet>
   );
 }

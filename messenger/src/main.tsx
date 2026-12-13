@@ -2,13 +2,15 @@ import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
 import { boot, openRoom } from './mx';
 import { applySkin } from './skin';
-import { applyTheme } from './theme';
-import { applyBackdrop } from './backdrop';
+import { applyTextSize, applyTheme } from './theme';
+import { applyBackdrop, installTilt } from './backdrop';
 import './styles.css';
 
 applySkin();
 applyTheme();
+applyTextSize();
 applyBackdrop();
+installTilt();
 
 createRoot(document.getElementById('root')!).render(<App />);
 // The app has drawn its first screen; the placeholder from index.html can go.

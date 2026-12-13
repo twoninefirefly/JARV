@@ -31,7 +31,7 @@ export type CoverFile = {
   /** The icon of the disguise in use, so a notification never shows the wrong app. */
   icon: string;
   /** Per chat, keyed by the same number the open app uses to group notifications. */
-  perChat: Record<string, { title?: string; body?: string; muted?: boolean }>;
+  perChat: Record<string, { title?: string; body?: string; muted?: boolean; mutedUntil?: number }>;
 };
 
 /** Groups notifications per chat without writing the chat's address down. */

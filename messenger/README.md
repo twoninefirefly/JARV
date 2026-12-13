@@ -47,6 +47,17 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Nachrichten merken (Stern), Liste im Reiter „Du“, bleibt nur auf dem Gerät
 - Eine Nachricht im Chat anpinnen (in Gruppen nur die Verwaltung)
 - Standort senden: ein einzelner Punkt, kein Live-Standort, keine eingebettete Karte
+- Entwürfe in der Chatliste, „Als ungelesen markieren“, stumm für 8 Stunden / 1 Woche
+- Mehrere Nachrichten auswählen (merken, weiterleiten, löschen)
+- Medien, Dateien und Links eines Chats auf einer Seite
+- „Notizen an mich“: ein verschlüsselter Chat nur mit sich selbst
+- Foto vor dem Senden drehen, zuschneiden, mit Bildunterschrift versehen
+- „Einmal ansehen“ für ein Foto im Zweier-Chat: nach dem Öffnen wird es auf dem Server gelöscht (ein Bildschirmfoto lässt sich nicht verhindern)
+- Sprachnachrichten in 1×, 1,5× und 2×
+- Chat-Hintergrund: Vorlagen, eigenes Foto (bleibt auf dem Gerät), Regler fürs Verschwimmen, anderer Hintergrund pro Chat; das Bild bewegt sich beim Neigen des Geräts leicht mit
+- Schriftgröße in Chats einstellbar
+- Einzelne Chats sperren: beim Öffnen wird der App-Code erneut verlangt (setzt die Code-Sperre voraus)
+- Gruppen: Admins können weitere Personen zur Verwaltung machen
 - Nachrichten ohne Internet bleiben im Chat stehen und gehen von selbst raus, sobald wieder Verbindung da ist
 - Neutrales Erscheinungsbild: Name und Symbol der App wählbar (Notizen, Kalender, Wetter, Fitness, Musik, Sounds, Podcasts, Rechner; eigene Symbole, keine Kopien fremder Marken)
 - Sicherheitsnummer zum Abgleich mit dem Kontakt, Warnung bei geändertem Schlüssel

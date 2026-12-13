@@ -96,4 +96,14 @@ export type CallInfo = {
 export const POLL_FIELD = 'de.kimbo.poll';
 /** A vote is a message of its own that points at the poll and is never shown as a bubble. */
 export const VOTE_FIELD = 'de.kimbo.vote';
+/** A photo meant to be seen once carries this mark. */
+export const ONCE_FIELD = 'de.kimbo.once';
+/** The receiver's quiet note that the one-time photo was opened; the sender's app then deletes it. */
+export const OPENED_FIELD = 'de.kimbo.opened';
+
+/** Is this chat silent right now, for good or until a set time? */
+export function mutedNow(d: { muted?: boolean; mutedUntil?: number } | undefined): boolean {
+  return Boolean(d?.muted) || (d?.mutedUntil ?? 0) > Date.now();
+}
+
 export type Poll = { question: string; options: { id: string; text: string }[] };

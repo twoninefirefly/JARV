@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { EventStatus, EventType, type MatrixEvent, type Room } from 'matrix-js-sdk';
-import { app, chatRooms, clock, createGroup, dayLabel, dmPartner, findMessages, isArchived, isOnline, isPinned, markRead, setArchived, setPinned, lastVisibleEvent, me, mx, openDirectChat, searchEnabled, toUserId, useApp, waitingToSend, type Hit } from '../mx';
+import { app, chatRooms, clock, createGroup, dayLabel, dmPartner, findMessages, isArchived, isMarkedUnread, isOnline, isPinned, markRead, setArchived, setMarkedUnread, setPinned, lastVisibleEvent, me, mx, openDirectChat, searchEnabled, toUserId, useApp, waitingToSend, type Hit } from '../mx';
 import { Avatar, Icon, Row, Sheet, Ticks } from './bits';
 import { POLL_FIELD } from '../shared';
-import { jumpTo } from './Extras';
+import { chatMuted, isLockedChat, jumpTo, muteChat } from './Extras';
+import { draftOf } from './ChatView';
+import { ONCE_FIELD } from '../shared';
 import { currentTheme, nextTheme } from '../theme';
 import { openChat } from './App';
 import { Lobby } from './Activity';
@@ -36,7 +38,7 @@ export function summarize(room: Room, ev: MatrixEvent): string {
   if (type === EventType.RoomMessageEncrypted) return ev.isDecryptionFailure() ? 'Nachricht nicht entschlüsselbar' : 'Wird entschlüsselt …';
   if (type === EventType.RoomMessage) {
     switch (c.msgtype) {
-      case 'm.image': return 'Foto';
+      case 'm.image': return c[ONCE_FIELD] ? 'Einmal-Foto' : c['de.kimbo.caption'] ? `Foto: ${c['de.kimbo.caption']}` : 'Foto';
       case 'm.video': return 'Video';
       case 'm.audio': return c['org.matrix.msc3245.voice'] ? 'Sprachnachricht' : 'Audio';
       case 'm.file': return `Datei: ${c.body ?? ''}`;
@@ -97,6 +99,9 @@ function ChatRow({ room, onMenu }: { room: Room; onMenu: () => void }) {
   const typing = room.currentState.getMembers().filter((m) => m.typing && m.userId !== me());
   const av = roomAvatar(room);
   const mine = last?.getSender() === me() && last.getType() !== EventType.RoomMember && last.getType() !== EventType.RoomName;
+  const locked = isLockedChat(room.roomId);
+  const draft = app.openRoomId === room.roomId || locked ? '' : draftOf(room.roomId);
+  const marked = isMarkedUnread(room);
   let preview = last ? summarize(room, last) : '';
   if (last && !partner && !mine && (last.getType() === EventType.RoomMessage) && !last.isRedacted()) {
     preview = `${senderName(room, last.getSender()!)}: ${preview}`;
@@ -132,15 +137,21 @@ function ChatRow({ room, onMenu }: { room: Room; onMenu: () => void }) {
         <span className="chat-row-bottom">
           {typing.length > 0 ? (
             <span className="chat-row-preview typing">{partner ? 'schreibt …' : `${typing[0].name} schreibt …`}</span>
+          ) : locked ? (
+            <span className="chat-row-preview"><Icon.lock /> Gesperrt</span>
+          ) : draft ? (
+            <span className="chat-row-preview"><b className="draft">Entwurf:</b> {draft}</span>
           ) : (
             <span className="chat-row-preview">
               {mine && last && !last.isRedacted() && <Ticks state={tickState(room, last)} />}
               {preview}
             </span>
           )}
+          {chatMuted(room.roomId) && <span className="row-pin" title="Stumm"><Icon.mute /></span>}
           {isPinned(room) && unread === 0 && <span className="row-pin" title="Angeheftet"><Icon.pin /></span>}
           {unread > 0 && calledMe(room, unread) && <span className="badge at" title="Du wurdest erwähnt">@</span>}
           {unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}</span>}
+          {unread === 0 && marked && <span className="badge dot" title="Als ungelesen markiert" />}
         </span>
       </span>
     </button>
@@ -227,7 +238,21 @@ export function ChatList() {
               detail={isArchived(rowMenu) ? 'Der Chat steht dann wieder in der Liste.' : 'Der Chat verschwindet aus der Liste und bleibt im Archiv erhalten.'}
               onClick={() => (void setArchived(rowMenu, !isArchived(rowMenu)).catch(() => {}), setRowMenu(null))}
             />
-            {rowMenu.getUnreadNotificationCount() > 0 && <Row title="Als gelesen markieren" onClick={() => (markRead(rowMenu), setRowMenu(null))} />}
+            {rowMenu.getUnreadNotificationCount() > 0 || isMarkedUnread(rowMenu)
+              ? <Row title="Als gelesen markieren" onClick={() => (markRead(rowMenu), setRowMenu(null))} />
+              : <Row title="Als ungelesen markieren" detail="Ein Punkt erinnert dich daran, hier noch zu antworten." onClick={() => (void setMarkedUnread(rowMenu, true).catch(() => {}), setRowMenu(null))} />}
+          </div>
+          <h4 className="group-title">Mitteilungen</h4>
+          <div className="group">
+            {chatMuted(rowMenu.roomId) ? (
+              <Row title="Ton wieder an" onClick={() => (void muteChat(rowMenu.roomId, null), setRowMenu(null))} />
+            ) : (
+              <>
+                <Row title="Stumm für 8 Stunden" onClick={() => (void muteChat(rowMenu.roomId, Date.now() + 8 * 3_600_000), setRowMenu(null))} />
+                <Row title="Stumm für 1 Woche" onClick={() => (void muteChat(rowMenu.roomId, Date.now() + 7 * 86_400_000), setRowMenu(null))} />
+                <Row title="Stumm, bis ich es ändere" onClick={() => (void muteChat(rowMenu.roomId, 'always'), setRowMenu(null))} />
+              </>
+            )}
           </div>
           <p className="hint">Anheften und Archiv gelten nur für dich. Die anderen im Chat merken davon nichts.</p>
         </Sheet>
@@ -401,7 +426,7 @@ function MessageHits({ query, noChats }: { query: string; noChats: boolean }) {
   return (
     <>
       <div className="find-head">Nachrichten</div>
-      {hits.map((hit) => <HitRow key={hit.id} hit={hit} term={term} />)}
+      {hits.filter((hit) => !isLockedChat(hit.roomId)).map((hit) => <HitRow key={hit.id} hit={hit} term={term} />)}
     </>
   );
 }

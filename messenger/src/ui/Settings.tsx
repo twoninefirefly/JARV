@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { IMyDevice } from 'matrix-js-sdk';
-import { activityOf, app, bump, logout, me, mx, refreshCallRelay, indexSize, saveSettings, searchEnabled, setSearch, useApp } from '../mx';
+import { activityOf, app, bump, logout, me, mx, openNotes, refreshCallRelay, indexSize, saveSettings, searchEnabled, setSearch, useApp } from '../mx';
 import { updateVault, vault } from '../vault';
 import { Avatar, Icon, Row, Sheet, Toggle } from './bits';
 import { blocked, setBlocked } from './Info';
 import { ActivityEditor } from './Activity';
-import { THEMES, applyTheme, currentTheme } from '../theme';
+import { TEXT_SIZES, THEMES, applyTextSize, applyTheme, currentTextSize, currentTheme } from '../theme';
+import { openChat } from './App';
 import { BackdropPicker, LockSettings, NotifySettings, SkinPicker } from './Security';
 import { currentSkin } from '../skin';
 import { StarredSheet, stars } from './Extras';
@@ -88,6 +89,7 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
 
         <div className="group">
           <Row title="Aktivität" detail={activity ? `${activity.emoji} ${activity.text}` : 'Zeig den anderen, was du gerade machst.'} onClick={() => setActivityOpen(true)} />
+          <Row title="Notizen an mich" detail="Ein Chat nur für dich: Einkaufsliste, Links, Gedanken. Verschlüsselt wie jeder andere." onClick={() => void openNotes().then(openChat, () => {})} />
           <Row title={<><Icon.star /> Gemerkte Nachrichten</>} detail={stars().length ? `${stars().length} gemerkt. Nur auf diesem Gerät.` : 'Halte eine Nachricht gedrückt und wähle „Merken“.'} onClick={() => setStarred(true)} />
           <Row title={<><Icon.qr /> Mein QR-Code</>} detail="Zum Abfotografieren, damit dich jemand ohne Abtippen findet." onClick={() => setQr(true)} />
         </div>
@@ -121,7 +123,18 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
         <LockSettings />
         <div className="group">
           <Row title="Erscheinungsbild" detail={`Die App heißt auf diesem Gerät „${currentSkin().name}“.`} onClick={() => setSkins(true)} />
-          <Row title="Chat-Hintergrund" detail={`Vorlage: ${currentBackdrop().label}. Tippen zum Ändern.`} onClick={() => setBackdrop(true)} />
+          <Row title="Chat-Hintergrund" detail={`${currentBackdrop().label}. Vorlagen, eigenes Foto und wie stark es verschwimmt.`} onClick={() => setBackdrop(true)} />
+        </div>
+
+        <h4 className="group-title">Schriftgröße in Chats</h4>
+        <div className="group">
+          <div className="row chips-row size-chips">
+            {TEXT_SIZES.map((t) => (
+              <button key={t.id} className={`chip ${currentTextSize().id === t.id ? 'on' : ''}`} aria-pressed={currentTextSize().id === t.id} onClick={() => (applyTextSize(t.id), bump())}>
+                {t.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <h4 className="group-title">Farbe</h4>

@@ -1,19 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Direction, EventStatus, EventType, RelationType, type MatrixEvent, type Room } from 'matrix-js-sdk';
-import { EXPIRE_FIELD, acceptIdentity, activityOf, app, bump, loadUntil, mayPin, pinMessage, pinnedMessage, whereAmI, changedIdentities, clock, dayLabel, dmPartner, expireMs, expiresAt, isVisibleEvent, markRead, me, mx, indexLoaded, offline, presenceLine, startCall, useApp, waitingCount } from '../mx';
+import { EXPIRE_FIELD, acceptIdentity, activityOf, app, bump, loadUntil, mayPin, pinMessage, pinnedMessage, whereAmI, changedIdentities, clock, dayLabel, dmPartner, expireMs, expiresAt, isVisibleEvent, markRead, me, mx, indexLoaded, offline, presenceLine, startCall, useApp, waitingCount, isNotes } from '../mx';
 import { decryptedUrl, uploadEncrypted, useUrl, type EncryptedFile } from '../media';
-import { Avatar, Icon, Ticks, colorFor } from './bits';
+import { Avatar, Icon, Row, Ticks, Toggle, colorFor } from './bits';
 import { roomAvatar, senderName, summarize, systemLine, tickState } from './ChatList';
 import { closeChat, openChat } from './App';
 import { ChatInfo } from './Info';
 import { ActivityLine } from './Activity';
 import { EmojiPicker } from './Emoji';
 import { Sheet } from './bits';
-import { POLL_FIELD, type Poll } from '../shared';
-import { LocationBody, PinnedBanner, PollBody, PollSheet, ReadBySheet, collectVotes, isStarred, parseGeo, pollOf, toggleStar, type Votes } from './Extras';
+import { ONCE_FIELD, POLL_FIELD, type Poll } from '../shared';
+import { backdropVars, chatBackdrop } from '../backdrop';
+import { ChatGate, LocationBody, OnceBody, onceUsed, PinnedBanner, PollBody, PollSheet, ReadBySheet, chatNeedsCode, collectVotes, isStarred, parseGeo, pollOf, toggleStar, type Votes } from './Extras';
 
 const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const drafts = new Map<string, string>();
+
+/** What was typed into a chat and not sent yet. Lives in this open page only. */
+export const draftOf = (roomId: string): string => (drafts.get(roomId) ?? '').trim();
+
+const CAPTION = 'de.kimbo.caption';
 
 type Menu = { ev: MatrixEvent; x: number; y: number };
 
@@ -25,6 +31,13 @@ type Menu = { ev: MatrixEvent; x: number; y: number };
 const PAGE = 120;
 
 export function ChatView({ room }: { room: Room }) {
+  useApp();
+  // A chat with its own lock shows nothing until the code is entered again.
+  if (chatNeedsCode(room.roomId)) return <ChatGate room={room} />;
+  return <OpenChat room={room} />;
+}
+
+function OpenChat({ room }: { room: Room }) {
   useApp();
   const partner = dmPartner(room);
   const all = room.getLiveTimeline().getEvents().filter((ev) => isVisibleEvent(ev, partner !== null));
@@ -41,6 +54,11 @@ export function ChatView({ room }: { room: Room }) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [viewer, setViewer] = useState<string | null>(null);
   const [toast, setToast] = useState('');
+  // Several messages ticked at once, to forward, keep or delete them together.
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const [forwardMany, setForwardMany] = useState(false);
+  const [sure, setSure] = useState(false);
+  const own = chatBackdrop(room.roomId);
   const votes = collectVotes(room.getLiveTimeline().getEvents());
 
   // Where the unread messages began when this chat was opened. Fixed from then
@@ -168,7 +186,9 @@ export function ChatView({ room }: { room: Room }) {
       : `${typing.map((m) => m.name).join(', ')} schreibt …`
     : partner
       ? presenceLine(partner)
-      : `${room.getJoinedMemberCount()} Mitglieder`;
+      : isNotes(room)
+        ? 'Nur für dich'
+        : `${room.getJoinedMemberCount()} Mitglieder`;
   const av = roomAvatar(room);
 
   const rows: ReactNode[] = [];
@@ -197,6 +217,14 @@ export function ChatView({ room }: { room: Room }) {
         last={lastOfRun}
         group={!partner}
         votes={votes}
+        picking={picked !== null}
+        selected={Boolean(picked?.includes(ev.getId() ?? ''))}
+        onPick={() => {
+          const id = ev.getId();
+          if (!id?.startsWith('$') || ev.isRedacted()) return;
+          setSure(false);
+          setPicked((cur) => (cur?.includes(id) ? cur.filter((x) => x !== id) : [...(cur ?? []), id]));
+        }}
         onMenu={(x, y) => setMenu({ ev, x, y })}
         onView={setViewer}
         onReply={() => {
@@ -207,8 +235,15 @@ export function ChatView({ room }: { room: Room }) {
     );
   });
 
+  const chosen = (picked ?? []).map((id) => room.findEventById(id)).filter((ev): ev is MatrixEvent => Boolean(ev) && !ev!.isRedacted());
+  const mayDeleteAll = chosen.length > 0 && chosen.every((ev) => ev.getSender() === me() || (!partner && room.currentState.maySendRedactionForEvent(ev, me())));
+  const endPicking = () => {
+    setPicked(null);
+    setSure(false);
+  };
+
   return (
-    <div className="chat">
+    <div className="chat" style={own ? (backdropVars(own) as React.CSSProperties) : undefined}>
       <header className="chat-head glass">
         <button className="round-btn back" onClick={closeChat} aria-label="Zurück"><Icon.back /></button>
         <button className="chat-head-main" onClick={() => setInfo(true)}>
@@ -246,6 +281,25 @@ export function ChatView({ room }: { room: Room }) {
       </div>
 
       <OutboxNote />
+      {picked !== null ? (
+        <footer className="select-bar glass">
+          <button className="round-btn" aria-label="Auswahl beenden" onClick={endPicking}><Icon.close /></button>
+          <b>{chosen.length} gewählt</b>
+          <button className="link" disabled={chosen.length === 0} onClick={() => void (async () => { for (const ev of chosen) if (!isStarred(ev.getId())) await toggleStar(room, ev); endPicking(); })()}>Merken</button>
+          <button className="link" disabled={chosen.length === 0} onClick={() => setForwardMany(true)}>Weiterleiten</button>
+          <button
+            className="link danger"
+            disabled={!mayDeleteAll}
+            onClick={() => {
+              if (!sure) return setSure(true);
+              for (const ev of chosen) void mx().redactEvent(room.roomId, ev.getId()!).catch(() => {});
+              endPicking();
+            }}
+          >
+            {sure ? 'Wirklich?' : 'Löschen'}
+          </button>
+        </footer>
+      ) : (
       <Composer
         room={room}
         reply={reply}
@@ -256,6 +310,8 @@ export function ChatView({ room }: { room: Room }) {
           stick.current = true;
         }}
       />
+      )}
+      {forwardMany && <ForwardSheet from={room} evs={chosen.filter((ev) => !ev.getContent()[POLL_FIELD] && !ev.getContent()[ONCE_FIELD])} onClose={() => (setForwardMany(false), endPicking())} />}
 
       {menu && (
         <MessageMenu
@@ -270,6 +326,7 @@ export function ChatView({ room }: { room: Room }) {
             setReply(null);
             setEditing(menu.ev);
           }}
+          onSelect={() => setPicked([menu.ev.getId()!])}
         />
       )}
       {viewer && (
@@ -290,8 +347,9 @@ function isMessage(ev: MatrixEvent): boolean {
 
 // ---- one message -----------------------------------------------------------
 
-function Message({ room, ev, mine, first, last, group, votes, onMenu, onView, onReply }: {
+function Message({ room, ev, mine, first, last, group, votes, picking, selected, onPick, onMenu, onView, onReply }: {
   room: Room; ev: MatrixEvent; mine: boolean; first: boolean; last: boolean; group: boolean; votes: Votes;
+  picking: boolean; selected: boolean; onPick: () => void;
   onMenu: (x: number, y: number) => void; onView: (url: string) => void; onReply: () => void;
 }) {
   const press = useRef<number>(0);
@@ -300,7 +358,7 @@ function Message({ room, ev, mine, first, last, group, votes, onMenu, onView, on
   const canReply = Boolean(ev.getId()?.startsWith('$')) && !ev.status && !ev.isRedacted();
   const c = ev.getContent();
   const deleted = ev.isRedacted();
-  const media = !deleted && (c.msgtype === 'm.image' || c.msgtype === 'm.video');
+  const media = !deleted && (c.msgtype === 'm.image' || c.msgtype === 'm.video') && !c[ONCE_FIELD] && !c[CAPTION];
   const sender = ev.getSender()!;
   const replyTo = !deleted && ev.replyEventId ? room.findEventById(ev.replyEventId) : undefined;
   const reactions = deleted || !ev.getId()
@@ -308,16 +366,22 @@ function Message({ room, ev, mine, first, last, group, votes, onMenu, onView, on
     : room.relations.getChildEventsForEvent(ev.getId()!, RelationType.Annotation, EventType.Reaction)?.getSortedAnnotationsByKey() ?? [];
 
   return (
-    <div className={`msg ${mine ? 'mine' : 'theirs'} ${first ? 'first' : ''} ${last ? 'last' : ''}`} data-id={ev.getId()}>
+    <div
+      className={`msg ${mine ? 'mine' : 'theirs'} ${first ? 'first' : ''} ${last ? 'last' : ''} ${picking ? 'picking' : ''} ${selected ? 'selected' : ''}`}
+      data-id={ev.getId()}
+      onClickCapture={picking ? (e) => { e.stopPropagation(); e.preventDefault(); onPick(); } : undefined}
+    >
+      {picking && <span className={`pick ${selected ? 'on' : ''}`}><Icon.check /></span>}
       {group && !mine && <span className="msg-avatar">{last && <Avatar id={sender} name={senderName(room, sender)} mxc={room.getMember(sender)?.getMxcAvatarUrl()} size={28} />}</span>}
       <div className="msg-col">
         <div
           className={`bubble ${media ? 'media' : ''} ${deleted ? 'is-deleted' : ''}`}
           onContextMenu={(e) => {
             e.preventDefault();
-            onMenu(e.clientX, e.clientY);
+            if (!picking) onMenu(e.clientX, e.clientY);
           }}
           onTouchStart={(e) => {
+            if (picking) return;
             const t = e.touches[0];
             const { clientX, clientY } = t;
             drag.current = { x: clientX, y: clientY, dx: 0, on: false };
@@ -325,7 +389,7 @@ function Message({ room, ev, mine, first, last, group, votes, onMenu, onView, on
           }}
           onTouchMove={(e) => {
             clearTimeout(press.current);
-            if (!canReply) return;
+            if (!canReply || picking) return;
             const d = drag.current;
             const dx = e.touches[0].clientX - d.x;
             const dy = e.touches[0].clientY - d.y;
@@ -400,6 +464,7 @@ async function toggleReaction(room: Room, ev: MatrixEvent, key: string): Promise
 }
 
 function Body({ room, ev, votes, onView }: { room: Room; ev: MatrixEvent; votes: Votes; onView: (url: string) => void }) {
+  if (onceUsed(ev.getId())) return <OnceBody room={room} ev={ev} onView={onView} />;
   if (ev.isRedacted()) return <span className="muted-text">Diese Nachricht wurde gelöscht</span>;
   if (ev.getType() === EventType.RoomMessageEncrypted) {
     return <span className="muted-text">{ev.isDecryptionFailure() ? 'Diese Nachricht kann auf diesem Gerät nicht entschlüsselt werden' : 'Wird entschlüsselt …'}</span>;
@@ -407,6 +472,10 @@ function Body({ room, ev, votes, onView }: { room: Room; ev: MatrixEvent; votes:
   const c = ev.getContent();
   const file = c.file as EncryptedFile | undefined;
   const mimetype = String(c.info?.mimetype ?? '');
+  if (file && c[ONCE_FIELD]) return <OnceBody room={room} ev={ev} onView={onView} />;
+  if (file && c.msgtype === 'm.image' && c[CAPTION]) {
+    return <><ImageBody file={file} mimetype={mimetype} w={c.info?.w} h={c.info?.h} onView={onView} /><span className="text caption">{linkify(String(c[CAPTION]))}</span></>;
+  }
   if (file && c.msgtype === 'm.image') return <ImageBody file={file} mimetype={mimetype} w={c.info?.w} h={c.info?.h} onView={onView} />;
   if (file && c.msgtype === 'm.video') return <VideoBody file={file} mimetype={mimetype} />;
   if (file && c.msgtype === 'm.audio') return <AudioBody file={file} mimetype={mimetype} duration={Number(c.info?.duration) || 0} />;
@@ -465,8 +534,13 @@ const mmss = (ms: number): string => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
+/** How fast voice messages play. One choice for all of them, until the page closes. */
+let playRate = 1;
+const RATES = [1, 1.5, 2];
+
 function AudioBody({ file, mimetype, duration }: { file: EncryptedFile; mimetype: string; duration: number }) {
   const audio = useRef<HTMLAudioElement | null>(null);
+  const [rate, setRate] = useState(playRate);
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
   const [peaks, setPeaks] = useState<number[] | null>(null);
@@ -491,6 +565,8 @@ function AudioBody({ file, mimetype, duration }: { file: EncryptedFile; mimetype
   const toggle = async () => {
     const a = await open();
     if (a.paused) {
+      a.playbackRate = playRate;
+      setRate(playRate);
       await a.play().catch(() => {});
       setPlaying(!a.paused);
     } else {
@@ -522,6 +598,17 @@ function AudioBody({ file, mimetype, duration }: { file: EncryptedFile; mimetype
         ))}
       </span>
       <span className="audio-time">{mmss(playing || pos ? pos : total)}</span>
+      <button
+        className="audio-rate"
+        aria-label={`Tempo ${String(rate).replace('.', ',')}-fach, antippen zum Ändern`}
+        onClick={() => {
+          playRate = RATES[(RATES.indexOf(playRate) + 1) % RATES.length];
+          setRate(playRate);
+          if (audio.current) audio.current.playbackRate = playRate;
+        }}
+      >
+        {String(rate).replace('.', ',')}×
+      </button>
     </span>
   );
 }
@@ -582,7 +669,7 @@ function FileBody({ file, name, size }: { file: EncryptedFile; name: string; siz
 
 // ---- long-press menu -------------------------------------------------------
 
-function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; menu: Menu; onClose: () => void; onReply: () => void; onEdit: () => void }) {
+function MessageMenu({ room, menu, onClose, onReply, onEdit, onSelect }: { room: Room; menu: Menu; onClose: () => void; onReply: () => void; onEdit: () => void; onSelect: () => void }) {
   const { ev } = menu;
   const [more, setMore] = useState(false);
   const [forwarding, setForwarding] = useState(false);
@@ -608,10 +695,10 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; men
       </Sheet>
     );
   }
-  if (forwarding) return <ForwardSheet from={room} ev={ev} onClose={onClose} />;
+  if (forwarding) return <ForwardSheet from={room} evs={[ev]} onClose={onClose} />;
   if (readBy) return <ReadBySheet room={room} ev={ev} onClose={onClose} />;
   const left = Math.min(Math.max(12, menu.x - 130), window.innerWidth - 302);
-  const top = Math.max(12, Math.min(menu.y - 60, window.innerHeight - 480));
+  const top = Math.max(12, Math.min(menu.y - 60, window.innerHeight - 520));
   return (
     <div className="menu-backdrop" onClick={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())}>
       <div className="menu-wrap" style={{ left, top }} onClick={(e) => e.stopPropagation()}>
@@ -623,7 +710,8 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; men
         )}
         <div className="menu glass" role="menu">
           {sent && !ev.isRedacted() && <button role="menuitem" onClick={run(onReply)}>Antworten</button>}
-          {live && !isPoll && <button role="menuitem" onClick={() => setForwarding(true)}>Weiterleiten</button>}
+          {live && !isPoll && !c[ONCE_FIELD] && <button role="menuitem" onClick={() => setForwarding(true)}>Weiterleiten</button>}
+          {live && <button role="menuitem" onClick={run(onSelect)}>Auswählen</button>}
           {live && <button role="menuitem" onClick={run(() => toggleStar(room, ev))}>{isStarred(ev.getId()) ? 'Nicht mehr merken' : 'Merken'}</button>}
           {live && mayPin(room) && <button role="menuitem" onClick={run(() => pinMessage(room, pinnedHere ? null : ev.getId()!))}>{pinnedHere ? 'Nicht mehr anpinnen' : 'Im Chat anpinnen'}</button>}
           {live && mine && !dmPartner(room) && <button role="menuitem" onClick={() => setReadBy(true)}>Gelesen von …</button>}
@@ -639,7 +727,7 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit }: { room: Room; men
 }
 
 /** Send a copy of one message to another chat. Nothing of the original travels with it. */
-function ForwardSheet({ from, ev, onClose }: { from: Room; ev: MatrixEvent; onClose: () => void }) {
+function ForwardSheet({ from, evs, onClose }: { from: Room; evs: MatrixEvent[]; onClose: () => void }) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const rooms = mx().getRooms()
@@ -649,14 +737,17 @@ function ForwardSheet({ from, ev, onClose }: { from: Room; ev: MatrixEvent; onCl
   const forward = async (to: Room) => {
     setBusy(to.roomId);
     setError('');
-    const c = { ...ev.getContent() } as Record<string, unknown>;
-    delete c['m.relates_to'];
-    delete c['m.new_content'];
-    delete c[EXPIRE_FIELD];
-    const ttl = expireMs(to);
-    if (ttl > 0) c[EXPIRE_FIELD] = ttl;
     try {
-      await mx().sendMessage(to.roomId, c as any);
+      for (const ev of evs) {
+        const c = { ...ev.getContent() } as Record<string, unknown>;
+        delete c['m.relates_to'];
+        delete c['m.new_content'];
+        delete c['m.mentions'];
+        delete c[EXPIRE_FIELD];
+        const ttl = expireMs(to);
+        if (ttl > 0) c[EXPIRE_FIELD] = ttl;
+        await mx().sendMessage(to.roomId, c as any);
+      }
       onClose();
       openChat(to.roomId);
     } catch {
@@ -667,7 +758,7 @@ function ForwardSheet({ from, ev, onClose }: { from: Room; ev: MatrixEvent; onCl
 
   return (
     <Sheet title="Weiterleiten" onClose={onClose}>
-      <p className="lead">Eine Kopie geht in den gewählten Chat. Dort steht nicht, woher sie kommt.</p>
+      <p className="lead">{evs.length > 1 ? `${evs.length} Kopien gehen` : 'Eine Kopie geht'} in den gewählten Chat. Dort steht nicht, woher {evs.length > 1 ? 'sie kommen' : 'sie kommt'}.</p>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="group">
         {rooms.length === 0 && <p className="hint">Du hast noch keinen anderen Chat.</p>}
@@ -926,9 +1017,10 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
       <AttachSheet
         files={pending}
         onClose={() => setPending([])}
+        direct={dmPartner(room) !== null && !isNotes(room)}
         onSend={(list) => {
           setPending([]);
-          for (const f of list) void sendFile(f, f.name);
+          for (const f of list) void sendFile(f.blob, f.name, f.extra);
         }}
       />
     )}
@@ -1030,45 +1122,119 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
 }
 
 /** What you picked, before it goes out. Nothing is uploaded until you send. */
-function AttachSheet({ files, onClose, onSend }: { files: File[]; onClose: () => void; onSend: (files: File[]) => void }) {
-  const [list, setList] = useState(files);
-  useEffect(() => setList(files), [files]);
-  const urls = useRef(new Map<File, string>());
+type Outgoing = { blob: Blob; name: string; extra?: Record<string, unknown> };
+const CROPS = [
+  { id: 'orig', label: 'Original', ratio: 0 },
+  { id: 'quadrat', label: 'Quadrat', ratio: 1 },
+  { id: 'hoch', label: 'Hoch 4:5', ratio: 4 / 5 },
+  { id: 'quer', label: 'Quer 16:9', ratio: 16 / 9 },
+] as const;
+
+/** Turn a photo in quarter steps and cut it to a shape, taken from its middle. */
+async function editPhoto(file: Blob, turns: number, ratio: number): Promise<Blob> {
+  if (turns % 4 === 0 && !ratio) return file;
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const odd = turns % 2 !== 0;
+  const fullW = odd ? bmp.height : bmp.width;
+  const fullH = odd ? bmp.width : bmp.height;
+  let w = fullW;
+  let h = fullH;
+  if (ratio) {
+    if (fullW / fullH > ratio) w = Math.round(fullH * ratio);
+    else h = Math.round(fullW / ratio);
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate((turns % 4) * (Math.PI / 2));
+  ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+  bmp.close();
+  const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+  return (await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.92))) ?? file;
+}
+
+const editable = (f: Blob): boolean => /^image\/(jpeg|png|webp)$/.test(f.type);
+
+function AttachSheet({ files, direct, onClose, onSend }: { files: File[]; direct: boolean; onClose: () => void; onSend: (files: Outgoing[]) => void }) {
+  const [list, setList] = useState(() => files.map((file) => ({ file, turns: 0 })));
+  useEffect(() => setList(files.map((file) => ({ file, turns: 0 }))), [files]);
+  const [crop, setCrop] = useState<(typeof CROPS)[number]>(CROPS[0]);
+  const [caption, setCaption] = useState('');
+  const [once, setOnce] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // The pictures as they will go out, redrawn whenever a turn or the cut changes.
+  const [shown, setShown] = useState<(string | null)[]>([]);
   useEffect(() => {
-    const map = urls.current;
+    let alive = true;
+    const made: string[] = [];
+    void Promise.all(
+      list.map(async ({ file, turns }) => {
+        if (!file.type.startsWith('image/')) return null;
+        const blob = editable(file) ? await editPhoto(file, turns, crop.ratio).catch(() => file) : file;
+        const url = URL.createObjectURL(blob);
+        made.push(url);
+        return url;
+      }),
+    ).then((urls) => alive && setShown(urls));
     return () => {
-      for (const u of map.values()) URL.revokeObjectURL(u);
-      map.clear();
+      alive = false;
+      for (const u of made) URL.revokeObjectURL(u);
     };
-  }, []);
-  const preview = (f: File): string | null => {
-    if (!f.type.startsWith('image/')) return null;
-    let u = urls.current.get(f);
-    if (!u) {
-      u = URL.createObjectURL(f);
-      urls.current.set(f, u);
+  }, [list, crop]);
+
+  const photos = list.filter(({ file }) => editable(file)).length;
+  const single = list.length === 1 && photos === 1;
+  const mb = list.reduce((n, { file }) => n + file.size, 0) / 1024 / 1024;
+
+  const send = async () => {
+    setBusy(true);
+    const out: Outgoing[] = [];
+    for (const [i, { file, turns }] of list.entries()) {
+      const blob = editable(file) ? await editPhoto(file, turns, crop.ratio).catch(() => file) : file;
+      const extra: Record<string, unknown> = {};
+      // The words go under the last picture, so they read as one message with it.
+      if (caption.trim() && i === list.length - 1 && file.type.startsWith('image/')) extra[CAPTION] = caption.trim();
+      if (once && single && direct) extra[ONCE_FIELD] = true;
+      out.push({ blob, name: file.name, extra });
     }
-    return u;
+    onSend(out);
   };
-  const mb = list.reduce((n, f) => n + f.size, 0) / 1024 / 1024;
 
   return (
     <Sheet title={list.length === 1 ? 'Senden?' : `${list.length} Dateien senden?`} onClose={onClose}>
       <p className="lead">Erst beim Senden wird verschlüsselt und hochgeladen. Vorher sieht das niemand außer dir.</p>
-      <div className="attach-grid">
-        {list.map((f, i) => {
-          const url = preview(f);
+      <div className={`attach-grid ${single ? 'single' : ''}`}>
+        {list.map(({ file }, i) => {
+          const url = shown[i];
           return (
             <figure key={i} className="attach">
-              {url ? <img src={url} alt="" /> : <span className="attach-file"><Icon.file /></span>}
-              <figcaption>{f.name}</figcaption>
-              <button className="attach-x" aria-label={`${f.name} entfernen`} onClick={() => setList(list.filter((_, j) => j !== i))}><Icon.close /></button>
+              {url ? <img src={url} alt="" /> : <span className="attach-file">{file.type.startsWith('image/') ? <span className="spinner" /> : <Icon.file />}</span>}
+              <figcaption>{file.name}</figcaption>
+              {editable(file) && (
+                <button className="attach-turn" aria-label={`${file.name} drehen`} onClick={() => setList(list.map((x, j) => (j === i ? { ...x, turns: x.turns + 1 } : x)))}><Icon.rotate /></button>
+              )}
+              <button className="attach-x" aria-label={`${file.name} entfernen`} onClick={() => setList(list.filter((_, j) => j !== i))}><Icon.close /></button>
             </figure>
           );
         })}
       </div>
+      {photos > 0 && (
+        <>
+          <div className="row chips-row crop-chips" role="group" aria-label="Zuschnitt">
+            {CROPS.map((c) => <button key={c.id} className={`chip ${crop.id === c.id ? 'on' : ''}`} aria-pressed={crop.id === c.id} onClick={() => setCrop(c)}>{c.label}</button>)}
+          </div>
+          {!once && <div className="field-group"><input value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Bildunterschrift (wenn du magst)" aria-label="Bildunterschrift" maxLength={500} /></div>}
+        </>
+      )}
+      {single && direct && (
+        <div className="group">
+          <Row title="Einmal ansehen" detail="Das Foto lässt sich nur ein Mal öffnen und wird danach bei euch beiden gelöscht. Ein Bildschirmfoto kann die App nicht verhindern." right={<Toggle label="Einmal ansehen" on={once} onChange={setOnce} />} />
+        </div>
+      )}
       <p className="hint">Zusammen {mb < 0.1 ? '<0,1' : mb.toFixed(1)} MB.</p>
-      <button className="primary" disabled={list.length === 0} onClick={() => onSend(list)}>Senden</button>
+      <button className="primary" disabled={list.length === 0 || busy} onClick={() => void send()}>Senden</button>
     </Sheet>
   );
 }

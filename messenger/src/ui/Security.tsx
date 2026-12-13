@@ -1,9 +1,10 @@
 // Screens and sheets for everything that keeps the app private on the device:
 // the app lock, the neutral look, and notifications that give nothing away.
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { bump, lockNow, logout, previewNotification, pushActive, pushSupported, refreshCovers, turnOffPush, turnOnPush, unlockApp } from '../mx';
 import { SKINS, applySkin, currentSkin, skinIcon } from '../skin';
-import { BACKDROPS, applyBackdrop, backdropThumb, currentBackdrop } from '../backdrop';
+import { mutedNow } from '../shared';
+import { BACKDROPS, BLUR_MAX, applyBackdrop, backdropBlur, backdropThumb, chatBackdrop, currentBackdrop, ownBackdrop, setBackdropBlur, setChatBackdrop, setOwnBackdrop, shrinkPhoto } from '../backdrop';
 import { PIN_MIN, attemptsLeft, hasPanicCode, hasPin, isCurrentPin, setPanicCode, setPin, unlock, updateVault, vault, type Disguise } from '../vault';
 import { Icon, Row, Sheet, Toggle } from './bits';
 import { DecoyRow, DecoySheet } from './DecoySetup';
@@ -197,30 +198,87 @@ export function SkinPicker({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The picture behind the screens. Kept on this device only. */
-export function BackdropPicker({ onClose }: { onClose: () => void }) {
-  const [active, setActive] = useState(currentBackdrop().id);
+/**
+ * The picture behind the screens, for the whole app or, with a chat given, for
+ * that one chat. Kept on this device only.
+ */
+export function BackdropPicker({ onClose, roomId }: { onClose: () => void; roomId?: string }) {
+  const [, redraw] = useState(0);
+  const [error, setError] = useState('');
+  const file = useRef<HTMLInputElement>(null);
+  const active = roomId ? chatBackdrop(roomId)?.id ?? '' : currentBackdrop().id;
+  const choose = (id: string) => {
+    if (roomId) setChatBackdrop(roomId, id || null);
+    else applyBackdrop(id);
+    redraw((n) => n + 1);
+    bump();
+  };
   return (
-    <Sheet title="Chat-Hintergrund" onClose={onClose}>
-      <p className="lead">Such dir eine Vorlage aus. Auf dem Sperrbildschirm ist sie scharf zu sehen, hinter der Chatliste und den Nachrichten verschwommen, damit alles gut lesbar bleibt.</p>
+    <Sheet title={roomId ? 'Hintergrund für diesen Chat' : 'Chat-Hintergrund'} onClose={onClose}>
+      <p className="lead">
+        {roomId
+          ? 'Dieser Chat bekommt ein eigenes Bild. Alle anderen behalten das aus den Einstellungen.'
+          : 'Such dir eine Vorlage aus oder nimm ein eigenes Foto. Auf dem Sperrbildschirm ist es scharf zu sehen, hinter der Chatliste und den Nachrichten verschwommen, damit alles gut lesbar bleibt.'}
+      </p>
+      {error && <p className="form-error" role="alert">{error}</p>}
       <div className="backdrops">
+        {roomId && (
+          <button className={`backdrop ${active === '' ? 'on' : ''}`} aria-pressed={active === ''} onClick={() => choose('')}>
+            <span className="sheet-thumb thumb-same" style={{ backgroundImage: backdropThumb(currentBackdrop()) ? `url("${backdropThumb(currentBackdrop())}")` : undefined }} />
+            <span>Wie überall</span>
+          </button>
+        )}
         {BACKDROPS.map((b) => (
           <button
             key={b.id}
             className={`backdrop ${active === b.id ? 'on' : ''}`}
             aria-pressed={active === b.id}
-            onClick={() => {
-              applyBackdrop(b.id);
-              setActive(b.id);
-              bump();
-            }}
+            onClick={() => (b.id === 'eigen' && !ownBackdrop() ? file.current?.click() : choose(b.id))}
           >
-            <span className={`sheet-thumb thumb-${b.id}`} style={{ backgroundImage: backdropThumb(b) ? `url("${backdropThumb(b)}")` : undefined }} />
+            <span className={`sheet-thumb thumb-${b.id}`} style={{ backgroundImage: backdropThumb(b) ? `url("${backdropThumb(b)}")` : undefined }}>
+              {b.id === 'eigen' && !ownBackdrop() && <Icon.plus />}
+            </span>
             <span>{b.label}</span>
           </button>
         ))}
       </div>
-      <p className="hint">Bleibt nur auf diesem Gerät. „Ohne“ lässt den Hintergrund ganz leer.</p>
+      <input
+        ref={file}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={async (e) => {
+          const picked = e.target.files?.[0];
+          e.target.value = '';
+          if (!picked) return;
+          setError('');
+          try {
+            setOwnBackdrop(await shrinkPhoto(picked));
+            choose('eigen');
+          } catch {
+            setError('Dieses Bild konnte nicht gelesen werden.');
+          }
+        }}
+      />
+      {ownBackdrop() && (
+        <div className="group">
+          <Row title="Anderes Foto wählen" onClick={() => file.current?.click()} />
+          <Row danger title="Eigenes Foto entfernen" onClick={() => { setOwnBackdrop(''); if (currentBackdrop().id === 'eigen') applyBackdrop('ringe'); redraw((n) => n + 1); bump(); }} />
+        </div>
+      )}
+      {!roomId && (
+        <>
+          <h4 className="group-title">Wie stark es verschwimmt</h4>
+          <div className="group">
+            <label className="row slider-row">
+              <span>scharf</span>
+              <input type="range" min={0} max={BLUR_MAX} step={1} defaultValue={backdropBlur()} aria-label="Wie stark der Hintergrund verschwimmt" onChange={(e) => setBackdropBlur(Number(e.target.value))} />
+              <span>weich</span>
+            </label>
+          </div>
+        </>
+      )}
+      <p className="hint">Bleibt nur auf diesem Gerät. Ein eigenes Foto wird verkleinert hier gespeichert und nirgends hochgeladen. „Ohne“ lässt den Hintergrund leer.</p>
     </Sheet>
   );
 }
@@ -321,7 +379,7 @@ export function ChatNotify({ roomId }: { roomId: string }) {
   const own = n.perChat[roomId] ?? {};
   const change = (d: Disguise) => {
     const perChat = { ...vault().notify.perChat };
-    if (!d.title && !d.body && !d.muted) delete perChat[roomId];
+    if (!d.title && !d.body && !d.muted && !d.mutedUntil) delete perChat[roomId];
     else perChat[roomId] = d;
     void updateVault({ notify: { ...vault().notify, perChat } })
       .then(refreshCovers)
@@ -331,9 +389,9 @@ export function ChatNotify({ roomId }: { roomId: string }) {
     <>
       <h4 className="group-title">Mitteilung für diesen Chat</h4>
       <div className="group">
-        <Row title="Stumm" detail="Keine Mitteilung, wenn hier jemand schreibt." right={<Toggle label="Stumm" on={Boolean(own.muted)} onChange={(muted) => change({ ...own, muted })} />} />
-        {!own.muted && n.enabled && <NotifyExample title={own.title || n.title || 'Erinnerung'} body={own.body || n.body} />}
-        {!own.muted && <DisguiseFields value={own} onChange={change} titlePlaceholder={`Titel (sonst „${n.title}“)`} bodyPlaceholder={`Text (sonst „${n.body}“)`} />}
+        <Row title="Stumm" detail="Keine Mitteilung, wenn hier jemand schreibt." right={<Toggle label="Stumm" on={mutedNow(own)} onChange={(muted) => change({ ...own, muted, mutedUntil: undefined })} />} />
+        {!mutedNow(own) && n.enabled && <NotifyExample title={own.title || n.title || 'Erinnerung'} body={own.body || n.body} />}
+        {!mutedNow(own) && <DisguiseFields value={own} onChange={change} titlePlaceholder={`Titel (sonst „${n.title}“)`} bodyPlaceholder={`Text (sonst „${n.body}“)`} />}
       </div>
       <p className="hint">{n.enabled ? 'Was auf dem Bildschirm steht, wenn in diesem Chat geschrieben wird. Bleibt nur auf diesem Gerät.' : <>Mitteilungen sind ausgeschaltet. Einschalten unter Einstellungen. <Icon.lock /></>}</p>
     </>

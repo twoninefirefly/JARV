@@ -97,7 +97,7 @@ self.addEventListener('push', (event) => {
       }
 
       const own = (roomId && file.perChat && file.perChat[String(tagFor(roomId))]) || {};
-      if (own.muted) return;
+      if (own.muted || (own.mutedUntil || 0) > Date.now()) return;
       const title = (own.title && own.title.trim()) || file.title || 'Erinnerung';
       const body = (own.body && own.body.trim()) || file.body || '';
       await self.registration.showNotification(title, {

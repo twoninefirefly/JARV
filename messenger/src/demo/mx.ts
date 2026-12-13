@@ -3,9 +3,9 @@
 // messages live in this page until it is closed.
 import { useSyncExternalStore } from 'react';
 import { EventStatus, EventType, RelationType } from './sdk';
-import { hasPin, unlock, vault } from './vault';
+import { hasPin, unlock, updateVault, vault } from './vault';
 import { tryDecoy } from './decoy';
-import { POLL_FIELD, VOTE_FIELD, packActivity, parseActivity, relativeDay, splitExpiry, type Activity, type CallInfo } from '../shared';
+import { ONCE_FIELD, OPENED_FIELD, POLL_FIELD, VOTE_FIELD, mutedNow, packActivity, parseActivity, relativeDay, splitExpiry, type Activity, type CallInfo } from '../shared';
 export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from '../shared';
 
 export const BASE = '';
@@ -128,6 +128,8 @@ class DemoRoom {
   pinnedChat = false;
   archived = false;
   pinnedEvent: string | null = null;
+  markedUnread = false;
+  notes = false;
 
   constructor(public roomId: string, public title: string, public partner: string | null, memberIds: string[], admin = ME) {
     this.members = [ME, ...memberIds].map((id) => new Member(id, partner || id === admin ? 100 : 0));
@@ -297,6 +299,7 @@ function seed(): void {
   const nice = lena.say(LENA, 'Das hier ist mein Lieblingsbild.', DAY + 6 * HOUR - MIN);
   lena.react(nice, ME, '❤️');
   lena.say(ME, '😍', DAY + 6 * HOUR - 3 * MIN);
+  lena.send(LENA, { ...picture(['#1d2b53', '#7e2553'], '#111a33', '#ffec99'), [ONCE_FIELD]: true }, DAY + 5 * HOUR);
   lena.allRead();
   lena.getMember(LENA)!.typing = true;
 
@@ -353,7 +356,7 @@ function incoming(room: DemoRoom, sender: string, body: string): void {
     room.unread++;
     const n = vault().notify;
     const own = n.perChat[room.roomId] ?? {};
-    if (n.enabled && !own.muted) banner(own.title || n.title || 'Erinnerung', own.body || n.body);
+    if (n.enabled && !mutedNow(own)) banner(own.title || n.title || 'Erinnerung', own.body || n.body);
   }
   bump();
 }
@@ -394,6 +397,16 @@ const client = {
       ev.status = null;
       bump();
     }, 350);
+    if (content[ONCE_FIELD]) {
+      // The other side opens the one-time photo; after that it is gone for both.
+      setTimeout(() => {
+        void rememberOnce(ev.id).then(() => {
+          ev.redacted = true;
+          bump();
+        });
+      }, 4500);
+      return;
+    }
     if (content[POLL_FIELD]) {
       // The others answer a poll by voting, one after the other.
       const options = content[POLL_FIELD].options as { id: string }[];
@@ -432,6 +445,11 @@ const client = {
     const room = roomOf(roomId);
     room.title = name;
     room.events.push(new Ev(EventType.RoomName, ME, { name }, Date.now()));
+    bump();
+  },
+  async setPowerLevel(roomId: string, userId: string, level: number) {
+    const m = roomOf(roomId).getMember(userId);
+    if (m) m.powerLevel = level;
     bump();
   },
   async invite(roomId: string, userId: string) {
@@ -594,7 +612,7 @@ export async function createGroup(name: string, members: string[]): Promise<stri
 export function isVisibleEvent(ev: any, direct: boolean): boolean {
   const type = ev.getType();
   if (isExpired(ev)) return false;
-  if (ev.getContent()[VOTE_FIELD]) return false;
+  if (ev.getContent()[VOTE_FIELD] || ev.getContent()[OPENED_FIELD]) return false;
   if (type === EventType.RoomMessage) return true;
   if (direct) return false;
   return type === EventType.RoomMember || type === EventType.RoomName || type === EventType.RoomCreate;
@@ -638,7 +656,42 @@ export const loadUntil = async (room: any, eventId: string): Promise<boolean> =>
 /** The preview never asks where you are. It hands out a spot by a lake instead. */
 export const whereAmI = async (): Promise<{ lat: number; lon: number }> => ({ lat: 47.5596, lon: 10.7498 });
 
+export const isMarkedUnread = (room: any): boolean => room.markedUnread;
+export async function setMarkedUnread(room: any, on: boolean): Promise<void> {
+  room.markedUnread = on;
+  bump();
+}
+
+export const isNotes = (room: any): boolean => room.notes;
+export async function openNotes(): Promise<string> {
+  let room = rooms.find((r) => r.notes);
+  if (!room) {
+    room = new DemoRoom('!notizen', 'Meine Notizen', null, []);
+    room.notes = true;
+    room.say(ME, 'WLAN-Passwort Ferienhaus: seeblick2024', 3 * DAY);
+    room.say(ME, 'Geschenkidee für Lena: Wanderkarte Allgäu', DAY);
+    rooms.push(room);
+    bump();
+  }
+  return room.roomId;
+}
+
+export async function rememberOnce(eventId: string): Promise<void> {
+  const list = vault().once ?? [];
+  if (!list.includes(eventId)) await updateVault({ once: [eventId, ...list] });
+  bump();
+}
+export async function reportOpened(_room: any, ev: any): Promise<void> {
+  await rememberOnce(ev.getId());
+  ev.redacted = true;
+  bump();
+}
+
 export function markRead(room: any): void {
+  if (room.markedUnread) {
+    room.markedUnread = false;
+    bump();
+  }
   if (room.unread === 0) return;
   room.unread = 0;
   bump();

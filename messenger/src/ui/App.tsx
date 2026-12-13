@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { app, bump, chatRooms, isArchived, me, mx, openDirectChat, toUserId, useApp } from '../mx';
+import { app, bump, chatRooms, isArchived, isMarkedUnread, me, mx, openDirectChat, toUserId, useApp } from '../mx';
 import { Auth, RecoveryEnter, RecoverySetup, RecoveryShow } from './Auth';
 import { ChatList } from './ChatList';
 import { ChatView } from './ChatView';
@@ -9,9 +9,12 @@ import { CallScreen } from './Call';
 import { DecoyApp } from './Decoy';
 import { Locked, Offline, Splash } from './Security';
 import { skinIcon } from '../skin';
+import { relockChats } from './Extras';
 
 export function openChat(roomId: string): void {
   if (app.openRoomId === roomId) return;
+  // A locked chat asks for the code every time it is opened anew.
+  relockChats();
   // One history entry per open chat, so the phone's back gesture closes it.
   try {
     if (app.openRoomId) history.replaceState({ chat: roomId }, '');
@@ -61,7 +64,10 @@ export function App() {
 
   // Signing in or unlocking always lands on the chats, never on the tab that was last open.
   useEffect(() => {
-    if (app.phase !== 'ready') setTab('chats');
+    if (app.phase !== 'ready') {
+      setTab('chats');
+      relockChats();
+    }
   }, [app.phase]);
 
   // The name plate stays for a second, like a door that opens unhurriedly.
@@ -91,7 +97,7 @@ export function App() {
 
   const room = app.openRoomId ? mx().getRoom(app.openRoomId) : null;
   const self = mx().getUser(me());
-  const unread = chatRooms().filter((r) => !isArchived(r)).reduce((n, r) => n + (r.getUnreadNotificationCount() || 0), 0);
+  const unread = chatRooms().filter((r) => !isArchived(r)).reduce((n, r) => n + (r.getUnreadNotificationCount() || (isMarkedUnread(r) ? 1 : 0)), 0);
   return (
     <div className={`shell ${room ? 'has-chat' : ''}`}>
       <aside className="pane-list">

@@ -25,7 +25,7 @@ import { decodeRecoveryKey } from 'matrix-js-sdk/lib/crypto-api/recovery-key';
 import { dropCall, installCalls } from './calls';
 export { answerCall, callsSupported, endCall, refreshCallRelay, setCallCamera, setCallMuted, startCall } from './calls';
 import type { CallInfo } from './shared';
-import { ACTIVITY_MAX, EXPIRY_ROOM, VOTE_FIELD, clock, packActivity, parseActivity, relativeDay, splitExpiry, type Activity } from './shared';
+import { ACTIVITY_MAX, EXPIRY_ROOM, ONCE_FIELD, OPENED_FIELD, VOTE_FIELD, clock, mutedNow, packActivity, parseActivity, relativeDay, splitExpiry, type Activity } from './shared';
 export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from './shared';
 import { decodeKey, hasPin, openVault, randomKey, unlock, updateVault, vault, wipeDevice, type Session } from './vault';
 import { tryDecoy } from './decoy';
@@ -360,12 +360,14 @@ async function start(session: Session, password?: string): Promise<void> {
   client.on(RoomEvent.Timeline, (ev, room, toStart) => {
     bump();
     if (room) indexEvent(room, ev);
+    if (room) onOpened(room, ev);
     if (!toStart && room) notify(ev, room);
   });
   // A message that arrives encrypted is only readable a moment later.
   client.on(MatrixEventEvent.Decrypted, (ev) => {
     const room = client.getRoom(ev.getRoomId() ?? '');
     if (room) indexEvent(room, ev);
+    if (room) onOpened(room, ev);
   });
   client.on(MatrixEventEvent.Replaced, (ev) => {
     const room = client.getRoom(ev.getRoomId() ?? '');
@@ -390,6 +392,7 @@ async function start(session: Session, password?: string): Promise<void> {
     RoomEvent.MyMembership,
     RoomEvent.UnreadNotifications,
     RoomEvent.Tags,
+    RoomEvent.AccountData,
     ClientEvent.Room,
     ClientEvent.DeleteRoom,
     ClientEvent.AccountData,
@@ -880,7 +883,7 @@ export function isVisibleEvent(ev: MatrixEvent, direct: boolean): boolean {
   if (isExpired(ev)) return false;
   if (ev.isRelation('m.replace')) return false;
   // A vote in a poll is counted inside the poll, not shown as a message.
-  if (ev.getContent()[VOTE_FIELD]) return false;
+  if (ev.getContent()[VOTE_FIELD] || ev.getContent()[OPENED_FIELD]) return false;
   if (type === EventType.RoomMessage || type === EventType.RoomMessageEncrypted) return true;
   if (direct) return false;
   if (type === EventType.RoomMember) {
@@ -905,7 +908,58 @@ function lastActivity(room: Room): number {
   return lastVisibleEvent(room)?.getTs() ?? room.getLastActiveTimestamp() ?? 0;
 }
 
+// ---- marked as unread, notes to myself, one-time photos --------------------
+
+const MARKED = 'm.marked_unread';
+const NOTES = 'de.kimbo.notes';
+
+export const isMarkedUnread = (room: Room): boolean => Boolean(room.getAccountData(MARKED)?.getContent().unread);
+
+export async function setMarkedUnread(room: Room, on: boolean): Promise<void> {
+  if (isMarkedUnread(room) === on) return;
+  await mx().setRoomAccountData(room.roomId, MARKED as any, { unread: on } as any);
+  bump();
+}
+
+export function isNotes(room: Room): boolean {
+  return app.client?.getAccountData(NOTES as any)?.getContent().room_id === room.roomId;
+}
+
+/** A chat with nobody else in it, encrypted like any other, for things to keep. */
+export async function openNotes(): Promise<string> {
+  const known = mx().getAccountData(NOTES as any)?.getContent().room_id as string | undefined;
+  if (known && mx().getRoom(known)?.getMyMembership() === 'join') return known;
+  const { room_id } = await mx().createRoom({ name: 'Meine Notizen', preset: Preset.PrivateChat, initial_state: [ENCRYPTION] });
+  await mx().setAccountData(NOTES as any, { room_id } as any);
+  return room_id;
+}
+
+/** Remember that a one-time photo is used up. Kept in the vault, so it holds after a restart. */
+export async function rememberOnce(eventId: string): Promise<void> {
+  const list = vault().once ?? [];
+  if (list.includes(eventId)) return;
+  await updateVault({ once: [eventId, ...list].slice(0, 500) });
+  bump();
+}
+
+/** Tell the sender, quietly, that their one-time photo was opened. */
+export async function reportOpened(room: Room, ev: MatrixEvent): Promise<void> {
+  const id = ev.getId();
+  if (!id) return;
+  await rememberOnce(id);
+  await mx().sendMessage(room.roomId, { msgtype: OPENED_FIELD, body: '', [OPENED_FIELD]: true, 'm.relates_to': { rel_type: 'm.reference', event_id: id } } as any).catch(() => {});
+}
+
+/** The other side opened my one-time photo: take it off the server for everyone. */
+function onOpened(room: Room, ev: MatrixEvent): void {
+  if (!ev.getContent()[OPENED_FIELD] || ev.getSender() === me()) return;
+  const target = room.findEventById(ev.getContent()['m.relates_to']?.event_id ?? '');
+  if (!target || target.getSender() !== me() || target.isRedacted() || !target.getContent()[ONCE_FIELD]) return;
+  void rememberOnce(target.getId()!).then(() => mx().redactEvent(room.roomId, target.getId()!)).catch(() => {});
+}
+
 export function markRead(room: Room): void {
+  if (isMarkedUnread(room)) void setMarkedUnread(room, false).catch(() => {});
   const events = room.getLiveTimeline().getEvents();
   const last = [...events].reverse().find((e) => e.getId()?.startsWith('$'));
   if (!last) return;
@@ -948,7 +1002,7 @@ function notify(ev: MatrixEvent, room: Room): void {
   if (ev.getSender() === me() || (type !== EventType.RoomMessage && type !== EventType.RoomMessageEncrypted)) return;
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const own = prefs.perChat[room.roomId] ?? {};
-  if (own.muted) return;
+  if (mutedNow(own)) return;
   const n = new Notification(own.title?.trim() || prefs.title, { body: own.body?.trim() || prefs.body, tag: `n${tagFor(room.roomId)}` });
   n.onclick = () => {
     window.focus();
@@ -965,7 +1019,7 @@ const tagFor = coverTag;
 export function notifyCall(roomId: string): void {
   const prefs = vault().notify;
   const own = prefs.perChat[roomId] ?? {};
-  if (!prefs.enabled || own.muted || !document.hidden) return;
+  if (!prefs.enabled || mutedNow(own) || !document.hidden) return;
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const n = new Notification(own.title?.trim() || prefs.title, { body: own.body?.trim() || prefs.body, tag: `n${tagFor(roomId)}` });
   n.onclick = () => {

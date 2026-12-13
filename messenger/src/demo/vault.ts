@@ -1,6 +1,6 @@
 // Preview stand-in for the device vault: same interface, kept in memory only.
 export type Session = { userId: string };
-export type Disguise = { title?: string; body?: string; muted?: boolean };
+export type Disguise = { title?: string; body?: string; muted?: boolean; mutedUntil?: number };
 export type Vault = {
   session?: Session;
   notify: { enabled: boolean; title: string; body: string; perChat: Record<string, Disguise> };
@@ -9,6 +9,10 @@ export type Vault = {
   cover: boolean;
   hideCallIp?: boolean;
   stars?: Star[];
+  /** One-time photos that were opened, so they are never shown again. */
+  once?: string[];
+  /** Chats that ask for the passcode again before they open. */
+  lockedChats?: string[];
 };
 export type Star = { id: string; roomId: string; ts: number; sender: string; text: string; until?: number };
 

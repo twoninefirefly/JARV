@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Room } from 'matrix-js-sdk';
 import { EXPIRE_CHOICES, activityOf, app, bump, isArchived, isPinned, setArchived, setPinned, dmPartner, expireLabel, expireMs, me, mx, presenceLine, safetyNumber, setExpireMs, toUserId, useApp } from '../mx';
-import { Avatar, Icon, Row, Sheet } from './bits';
+import { Avatar, Icon, Row, Sheet, Toggle } from './bits';
+import { MediaSheet, isLockedChat, setLockedChat } from './Extras';
+import { BackdropPicker } from './Security';
+import { chatBackdrop } from '../backdrop';
+import { hasPin } from '../vault';
 import { PersonRow, roomAvatar, usePeople } from './ChatList';
 import { ActivityLine } from './Activity';
 import { ChatNotify } from './Security';
@@ -34,6 +38,8 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState(room.name);
   const [confirm, setConfirm] = useState(false);
+  const [media, setMedia] = useState(false);
+  const [backdrop, setBackdrop] = useState(false);
   const [error, setError] = useState('');
 
   const [safety, setSafety] = useState<string | null>(null);
@@ -49,6 +55,7 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
   const mayInvite = !partner && state.hasSufficientPowerLevelFor('invite', room.getMember(me())?.powerLevel ?? 0);
   const mayKick = !partner && state.hasSufficientPowerLevelFor('kick', room.getMember(me())?.powerLevel ?? 0);
   const members = room.getMembers().filter((m) => m.membership === 'join' || m.membership === 'invite').sort((a, b) => b.powerLevel - a.powerLevel || a.name.localeCompare(b.name));
+  const myLevel = room.getMember(me())?.powerLevel ?? 0;
   const guard = (p: Promise<unknown>) => p.catch(() => setError('Das hat nicht geklappt.'));
 
   return (
@@ -93,6 +100,16 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
         )}
       </div>
 
+      <div className="group">
+        <Row title="Medien, Dateien, Links" detail="Alles, was in diesem Chat geteilt wurde, auf einer Seite." onClick={() => setMedia(true)} />
+        <Row title="Hintergrund für diesen Chat" detail={chatBackdrop(room.roomId)?.label ?? 'Wie überall'} onClick={() => setBackdrop(true)} />
+        <Row
+          title="Chat sperren"
+          detail={hasPin() ? 'Vor dem Öffnen wird der Code deiner App noch einmal verlangt. In der Liste steht dann nur „Gesperrt“.' : 'Dafür brauchst du zuerst die Code-Sperre (Einstellungen → Schutz auf diesem Gerät).'}
+          right={hasPin() ? <Toggle label="Chat sperren" on={isLockedChat(room.roomId)} onChange={(on) => void setLockedChat(room.roomId, on)} /> : <span />}
+        />
+      </div>
+
       <Disappearing room={room} />
 
       <ChatNotify roomId={room.roomId} />
@@ -111,8 +128,11 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
                 <Avatar id={m.userId} name={m.name} mxc={m.getMxcAvatarUrl()} size={40} />
                 <span className="row-text">
                   <span className="row-title">{m.userId === me() ? 'Du' : m.name}</span>
-                  <span className="row-detail">{m.membership === 'invite' ? 'eingeladen' : <>{m.powerLevel >= 100 ? 'Admin' : m.userId.slice(1).split(':')[0]}{activityOf(m.userId) && <> · <ActivityLine userId={m.userId} /></>}</>}</span>
+                  <span className="row-detail">{m.membership === 'invite' ? 'eingeladen' : <>{m.powerLevel >= 100 ? 'Admin' : m.powerLevel >= 50 ? 'Verwaltung' : m.userId.slice(1).split(':')[0]}{activityOf(m.userId) && <> · <ActivityLine userId={m.userId} /></>}</>}</span>
                 </span>
+                {myLevel >= 100 && m.userId !== me() && m.membership === 'join' && m.powerLevel < 100 && (
+                  <button className="link" onClick={() => guard(mx().setPowerLevel(room.roomId, m.userId, m.powerLevel >= 50 ? 0 : 50))}>{m.powerLevel >= 50 ? 'Verwaltung entziehen' : 'Zur Verwaltung'}</button>
+                )}
                 {mayKick && m.userId !== me() && m.powerLevel < (room.getMember(me())?.powerLevel ?? 0) && (
                   <button className="link danger" onClick={() => guard(mx().kick(room.roomId, m.userId))}>Entfernen</button>
                 )}
@@ -133,6 +153,8 @@ export function ChatInfo({ room, onClose }: { room: Room; onClose: () => void })
         )}
       </div>
       {adding && <AddMember room={room} onClose={() => setAdding(false)} />}
+      {media && <MediaSheet room={room} onClose={() => setMedia(false)} onJump={() => (setMedia(false), onClose())} />}
+      {backdrop && <BackdropPicker roomId={room.roomId} onClose={() => setBackdrop(false)} />}
     </Sheet>
   );
 }

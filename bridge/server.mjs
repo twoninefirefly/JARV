@@ -956,7 +956,7 @@ const handleRequest = async (req, res) => {
         upstream = await speak(TTS_FALLBACK)
       }
       if (!upstream.ok) {
-        console.warn(`[jarvis] stt failed: ${upstream.status}`)
+        console.warn(`[jarvis] tts failed: ${upstream.status}`)
         res.writeHead(upstream.status, cors)
         return res.end(await upstream.text())
       }

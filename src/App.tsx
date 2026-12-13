@@ -112,6 +112,14 @@ export default function App() {
   const holdPending = useRef(false)
   /** Space came up before the recorder had started. */
   const releasedEarly = useRef(false)
+  /**
+   * The turn in flight was asked with the space bar. While it is, the
+   * always-on microphone stays out of it entirely: no barge-in by voice and
+   * no open follow-up afterwards. Either of those let the tail of his own
+   * voice, or the last words said as the key came up, through as a second
+   * question — and he answered twice. Space is the way to interrupt him.
+   */
+  const pttTurn = useRef(false)
   const voicePoll = useRef<ReturnType<typeof setInterval> | null>(null)
 
   // -- helpers --------------------------------------------------------------
@@ -129,6 +137,7 @@ export default function App() {
   const goDormant = () => {
     clearIdle()
     silence()
+    pttTurn.current = false
     turn.current++
     const s = store.getState()
     s.setCaption('')
@@ -292,7 +301,8 @@ export default function App() {
         // stands down (goDormant). Swelling it back the moment he stopped
         // talking put music into the microphone for the whole follow-up —
         // the worst possible moment to be feeding it noise.
-        listen(FOLLOW_UP_MS)
+        if (pttTurn.current) goDormant()
+        else listen(FOLLOW_UP_MS)
       }
     }
   }
@@ -350,7 +360,10 @@ export default function App() {
     try {
       const said = await h.finish()
       s.setCaption('')
-      if (said) void respond(said)
+      if (said) {
+        pttTurn.current = true
+        void respond(said)
+      }
       else {
         // Going quiet without a word read as "he heard me and ignored me".
         goDormant()
@@ -373,7 +386,9 @@ export default function App() {
     // The space bar is down: the push-to-talk recorder is taking this speech,
     // and the always-on loop must not take it a second time.
     if (holding.current || holdPending.current) return 'deaf'
-    switch (store.getState().phase) {
+    const phase = store.getState().phase
+    if (pttTurn.current && phase !== 'dormant') return 'deaf'
+    switch (phase) {
       case 'offline':
       case 'boot':
         return 'deaf'
@@ -390,6 +405,7 @@ export default function App() {
   const onWake = (trailing: string) => {
     const phase = store.getState().phase
     if (phase === 'offline' || phase === 'boot') return
+    pttTurn.current = false
 
     // He can now be awake while the intro film is still running — the loop
     // starts behind it. An answer delivered from behind a picture is an answer

@@ -554,12 +554,11 @@ export function createSpeaker(): Speaker {
         if (!item) break
 
         prime(item)
-        // Two sentences ahead. One was not enough with the slower, better
-        // German model: a short sentence finished playing before the next had
-        // been generated, and the gap was audible as stutter. Priming the
-        // whole queue would fire every request at once instead.
+        // One sentence ahead. Two ahead (three requests at once) ran into the
+        // ElevenLabs concurrency limit, and every refused sentence dropped to
+        // the system voice — the answer changing voice halfway through. Flash
+        // generates fast enough that one ahead no longer stutters.
         prime(queue[0])
-        prime(queue[1])
 
         await speakOne(item)
       }
@@ -573,8 +572,15 @@ export function createSpeaker(): Speaker {
     if (cancelled) return
     setSpeaking(item.text)
     try {
-      const url = item.audio ? await item.audio : null
+      let url = item.audio ? await item.audio : null
       if (cancelled) return
+      // The cloud voice was chosen but this sentence failed (most often a
+      // momentary rate limit). One more try before giving up on it: switching
+      // to the system voice mid-answer sounds like a second person talking.
+      if (!url && item.audio && diag.engine === 'elevenlabs') {
+        url = await fetchCloudAudio(item.text).catch(() => null)
+        if (cancelled) return
+      }
       announce(item)
       // A failed generation is not a failed turn — drop to the system voice.
       if (url) {

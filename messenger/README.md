@@ -107,6 +107,19 @@ des Herstellers, also außer Haus) und Video-Schnitt (im Browser nicht verlässl
 Noch nicht drin: Gruppenanrufe, Warnung bei Bildschirmfotos (im
 Browser technisch nicht möglich).
 
+## Vorgemerkt (noch nicht gebaut)
+
+Beides braucht den eigenen Server und wird mit ihm zusammen umgesetzt.
+
+- **Jedes Mitglied darf einladen, höchstens drei Personen.** Heute kann nur das
+  Betreiber-Konto Einladungen erstellen. Geplant ist ein kleines Zusatzstück auf dem
+  Server, das pro Konto mitzählt und Einladungen für genau eine Anmeldung ausgibt.
+- **Light und Pro.** Light ist kostenlos, Pro wird einmalig oder im Abo freigeschaltet
+  und enthält die zusätzlichen Schutzfunktionen (zum Beispiel Notfall-Code, Tarnung,
+  gesperrte Chats, selbstlöschende Nachrichten, Warnung bei neuem Gerät). Welche
+  Funktion wohin gehört und wie bezahlt wird, ist noch offen. Fest steht: Die
+  Verschlüsselung von Nachrichten, Fotos und Anrufen bleibt in beiden Versionen gleich.
+
 ## Anrufe
 
 Sprach- und Videoanrufe gibt es in Einzelchats, über die Symbole oben im Chat.

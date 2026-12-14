@@ -678,6 +678,15 @@ export function Viewer({ room, shown, onClose }: { room: Room; shown: Shown; onC
       .finally(() => setBusy(false));
   };
 
+  // The photos next to this one are fetched ahead, so a swipe shows them at once.
+  useEffect(() => {
+    for (const near of [photos[at - 1], photos[at + 1]]) {
+      const c = near?.getContent();
+      if (at >= 0 && c?.file) void decryptedUrl(c.file as EncryptedFile, String(c.info?.mimetype ?? '')).catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cur.id]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();

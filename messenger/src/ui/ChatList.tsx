@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { EventStatus, EventType, type MatrixEvent, type Room } from 'matrix-js-sdk';
-import { app, movePinned, chatRooms, clock, createGroup, dayLabel, dmPartner, findMessages, isArchived, isMarkedUnread, isOnline, isPinned, markRead, setArchived, setMarkedUnread, setPinned, lastVisibleEvent, me, mx, openDirectChat, searchEnabled, toUserId, useApp, waitingToSend, type Hit } from '../mx';
+import { app, bump, ackDevices, movePinned, chatRooms, clock, createGroup, dayLabel, dmPartner, findMessages, isArchived, isMarkedUnread, isOnline, isPinned, markRead, setArchived, setMarkedUnread, setPinned, lastVisibleEvent, me, mx, openDirectChat, searchEnabled, toUserId, useApp, waitingToSend, type Hit } from '../mx';
 import { Avatar, Icon, Row, Sheet, Ticks } from './bits';
 import { POLL_FIELD } from '../shared';
 import { chatMuted, isLockedChat, jumpTo, muteChat } from './Extras';
@@ -94,6 +94,7 @@ function calledMe(room: Room, unread: number): boolean {
 function ChatRow({ room, onMenu }: { room: Room; onMenu: () => void }) {
   const press = useRef(0);
   const held = useRef(false);
+  const swipe = useRef({ x: 0, y: 0, dx: 0, on: false });
   const partner = dmPartner(room);
   const last = lastVisibleEvent(room);
   const unread = room.getUnreadNotificationCount();
@@ -119,15 +120,48 @@ function ChatRow({ room, onMenu }: { room: Room; onMenu: () => void }) {
         e.preventDefault();
         onMenu();
       }}
-      onTouchStart={() => {
+      onTouchStart={(e) => {
         held.current = false;
+        const t = e.touches[0];
+        swipe.current = { x: t.clientX, y: t.clientY, dx: 0, on: false };
         press.current = window.setTimeout(() => {
           held.current = true;
           onMenu();
         }, 480);
       }}
-      onTouchMove={() => clearTimeout(press.current)}
-      onTouchEnd={() => clearTimeout(press.current)}
+      onTouchMove={(e) => {
+        const sw = swipe.current;
+        const dx = e.touches[0].clientX - sw.x;
+        const dy = e.touches[0].clientY - sw.y;
+        // A finger never rests perfectly still; only a real move ends the long press.
+        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) clearTimeout(press.current);
+        if (!sw.on && Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 1.8) sw.on = true;
+        if (!sw.on) return;
+        sw.dx = dx;
+        const el = e.currentTarget;
+        el.style.transition = 'none';
+        el.style.transform = `translateX(${Math.max(-96, Math.min(96, dx)) * 0.85}px)`;
+        el.dataset.swipe = dx < -64 ? 'left' : dx > 64 ? 'right' : '';
+      }}
+      onTouchEnd={(e) => {
+        clearTimeout(press.current);
+        const sw = swipe.current;
+        if (!sw.on) return;
+        sw.on = false;
+        // The lift after a swipe must not open the chat.
+        held.current = true;
+        setTimeout(() => (held.current = false), 350);
+        const el = e.currentTarget;
+        el.style.transition = 'transform .2s ease-out';
+        el.style.transform = '';
+        el.dataset.swipe = '';
+        if (sw.dx < -64) void setArchived(room, !isArchived(room)).catch(() => {});
+        else if (sw.dx > 64) {
+          if (isMarkedUnread(room) || room.getUnreadNotificationCount() > 0) markRead(room);
+          else void setMarkedUnread(room, true).catch(() => {});
+          bump();
+        }
+      }}
     >
       <Avatar id={av.id} name={room.name} mxc={av.mxc} size={52} online={partner ? isOnline(partner) : false} />
       <span className="chat-row-main">
@@ -202,6 +236,12 @@ export function ChatList() {
           <Icon.search />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Suchen" aria-label="Chats und Nachrichten durchsuchen" />
         </label>
+        {app.newDevices.length > 0 && (
+          <div className="device-alert" role="alert">
+            <b>Neues Gerät in deinem Konto:</b> {app.newDevices.map((d) => d.name).join(', ')}. Warst du das nicht, melde es unter Einstellungen → Geräte ab und ändere dein Passwort.
+            <button onClick={() => void ackDevices().catch(() => {})}>Das war ich</button>
+          </div>
+        )}
         {offline && <p className="offline-note">Keine Verbindung – es wird erneut versucht …</p>}
       </header>
       <div className="list-scroll">

@@ -73,6 +73,11 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Sticker aus eigenen Fotos
 - Angeheftete Chats lassen sich nach oben und unten schieben; die Reihenfolge gilt auf allen Geräten
 - Lesebestätigung für einzelne Chats abschaltbar
+- Halten einer Nachricht öffnet die Emoji-Auswahl zuverlässig (ein leicht zitternder Finger bricht nicht mehr ab); eine Reaktion pro Person, eine neue ersetzt die alte
+- Wischen: Nachricht nach links zeigt die Info; Chat in der Liste nach links archiviert, nach rechts markiert als ungelesen
+- Leiste zum Hervorheben markierter Wörter (fett, kursiv, durchgestrichen, Schreibmaschine)
+- Warnung auf allen eigenen Geräten, wenn sich ein neues Gerät ins Konto einloggt
+- Fünf weitere Farbvarianten: Smaragd und Bordeaux (dunkel), Champagner und Silber (hell, mit Schaltflächen wie gebürstetes Metall), Hell
 - Auf Fotos malen, schreiben und Stellen schwärzen; mehrere Fotos erscheinen als ein Block
 - Kontakt teilen: eine Karte, über die der andere direkt einen Chat beginnt
 - Ordner über der Chatliste (Alle, Ungelesen, Gruppen, eigene); eigene Ordner bleiben auf dem Gerät

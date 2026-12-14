@@ -19,6 +19,7 @@ export const app = {
   client: null as any,
   newRecoveryKey: '',
   settings: { showOnline: true, readReceipts: true, activity: '' } as Settings,
+  newDevices: [] as { id: string; name: string }[],
   openRoomId: null as string | null,
   jump: null as { roomId: string; eventId: string } | null,
   call: null as CallInfo | null,
@@ -643,6 +644,11 @@ export async function movePinned(room: any, step: -1 | 1): Promise<void> {
   if (at < 0 || to < 0 || to >= pinned.length) return;
   [pinned[at], pinned[to]] = [pinned[to], pinned[at]];
   pinned.forEach((r, i) => (r.pinOrder = (i + 1) / (pinned.length + 1)));
+  bump();
+}
+
+export async function ackDevices(): Promise<void> {
+  app.newDevices = [];
   bump();
 }
 

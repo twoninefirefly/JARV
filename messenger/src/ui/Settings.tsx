@@ -170,6 +170,7 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
           <div className="row chips-row theme-chips">
             {THEMES.map((t) => (
               <button key={t.id} className={`chip ${currentTheme().id === t.id ? 'on' : ''}`} aria-pressed={currentTheme().id === t.id} onClick={() => (applyTheme(t.id), bump())}>
+                <i style={{ background: t.dot }} />
                 {t.label}
               </button>
             ))}

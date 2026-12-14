@@ -68,6 +68,8 @@ export const app = {
   /** Shown exactly once after sign-up, never stored. */
   newRecoveryKey: '' as string,
   settings: { showOnline: true, readReceipts: true, activity: '' } as Settings,
+  /** Devices that signed in to this account and were not seen here before. */
+  newDevices: [] as { id: string; name: string }[],
   openRoomId: null as string | null,
   /** A message the open chat should scroll to and light up, then forget. */
   jump: null as { roomId: string; eventId: string } | null,
@@ -430,7 +432,10 @@ async function start(session: Session, password?: string): Promise<void> {
   };
   client.on(CryptoEvent.KeysChanged, () => void recheck());
   client.on(CryptoEvent.DevicesUpdated, (users) => {
-    if (users.includes(session.userId)) void recheck();
+    if (users.includes(session.userId)) {
+      void recheck();
+      void checkDevices();
+    }
   });
 
   const firstSync = new Promise<void>((resolve, reject) => {
@@ -455,6 +460,7 @@ async function start(session: Session, password?: string): Promise<void> {
   // Applied before the first sync request leaves, so a hidden status never flickers to online.
   if (!local.showOnline) await client.setSyncPresence(SetPresence.Offline);
   await firstSync;
+  void checkDevices();
 
   loadSettings(await fetchAccountData(client, SETTINGS_EVENT).catch(() => null));
   indexLoaded();
@@ -1008,6 +1014,31 @@ export function markRead(room: Room): void {
   // Switched off for everyone, or just for this chat: the server still learns the position, the others do not.
   const type = app.settings.readReceipts && !vault().noReceipts?.includes(room.roomId) ? ReceiptType.Read : ReceiptType.ReadPrivate;
   void mx().sendReadReceipt(last, type).catch(() => {});
+}
+
+/**
+ * A sign-in from a device this one has not seen is shown until the owner says
+ * it was them. The list of seen devices is kept with the locked data here.
+ */
+async function checkDevices(): Promise<void> {
+  try {
+    const { devices } = await mx().getDevices();
+    const known = vault().knownDevices;
+    if (!known) return void (await updateVault({ knownDevices: devices.map((d) => d.device_id) }));
+    const fresh = devices.filter((d) => !known.includes(d.device_id) && d.device_id !== mx().getDeviceId());
+    if (fresh.length !== app.newDevices.length) {
+      app.newDevices = fresh.map((d) => ({ id: d.device_id, name: d.display_name || d.device_id }));
+      bump();
+    }
+  } catch {
+    // no connection; the next change asks again
+  }
+}
+
+export async function ackDevices(): Promise<void> {
+  await updateVault({ knownDevices: [...new Set([...(vault().knownDevices ?? []), ...app.newDevices.map((d) => d.id)])] });
+  app.newDevices = [];
+  bump();
 }
 
 // ---- presence --------------------------------------------------------------

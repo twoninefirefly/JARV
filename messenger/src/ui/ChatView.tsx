@@ -36,7 +36,7 @@ export const draftOf = (roomId: string): string => (loadDrafts(), (drafts.get(ro
 
 const CAPTION = 'de.kimbo.caption';
 
-type Menu = { ev: MatrixEvent; x: number; y: number };
+type Menu = { ev: MatrixEvent; x: number; y: number; info?: boolean };
 
 /**
  * How many messages are drawn at once. A chat with thousands of messages would
@@ -269,7 +269,7 @@ function OpenChat({ room }: { room: Room }) {
           setSure(false);
           setPicked((cur) => (cur?.includes(id) ? cur.filter((x) => x !== id) : [...(cur ?? []), id]));
         }}
-        onMenu={(x, y) => setMenu({ ev, x, y })}
+        onMenu={(x, y, info) => setMenu({ ev, x, y, info })}
         onView={(url) => setViewer({ url, id: ev.getId() ?? undefined, once: Boolean(ev.getContent()[ONCE_FIELD]) || onceUsed(ev.getId()) })}
         onReply={() => {
           setEditing(null);
@@ -408,7 +408,7 @@ function isMessage(ev: MatrixEvent): boolean {
 function Message({ room, ev, mine, first, last, group, votes, picking, selected, onPick, onMenu, onView, onReply }: {
   room: Room; ev: MatrixEvent; mine: boolean; first: boolean; last: boolean; group: boolean; votes: Votes;
   picking: boolean; selected: boolean; onPick: () => void;
-  onMenu: (x: number, y: number) => void; onView: (url: string) => void; onReply: () => void;
+  onMenu: (x: number, y: number, info?: boolean) => void; onView: (url: string) => void; onReply: () => void;
 }) {
   const press = useRef<number>(0);
   // A drag to the right answers the message, the way thumbs expect it.
@@ -458,16 +458,18 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
             press.current = window.setTimeout(() => onMenu(clientX, clientY), 420);
           }}
           onTouchMove={(e) => {
-            clearTimeout(press.current);
-            if (!canReply || picking) return;
             const d = drag.current;
             const dx = e.touches[0].clientX - d.x;
             const dy = e.touches[0].clientY - d.y;
-            if (!d.on && dx > 14 && dx > Math.abs(dy) * 1.6) d.on = true;
+            // A resting finger always trembles a little. Only a real move ends the long press.
+            if (Math.abs(dx) > 10 || Math.abs(dy) > 10) clearTimeout(press.current);
+            if (!canReply || picking) return;
+            if (!d.on && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.6) d.on = true;
             if (!d.on) return;
             d.dx = dx;
             e.currentTarget.style.transition = 'none';
-            e.currentTarget.style.transform = `translateX(${Math.max(0, Math.min(dx, 84)) * 0.8}px)`;
+            // To the right: answer. To the left: when it was sent and read.
+            e.currentTarget.style.transform = `translateX(${Math.max(-84, Math.min(dx, 84)) * 0.8}px)`;
           }}
           onTouchEnd={(e) => {
             clearTimeout(press.current);
@@ -481,6 +483,8 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
             e.currentTarget.style.transition = 'transform .18s ease-out';
             e.currentTarget.style.transform = '';
             if (d.dx > 58) onReply();
+            else if (d.dx < -58) onMenu(0, 0, true);
+            d.dx = 0;
             d.on = false;
           }}
         >
@@ -564,6 +568,9 @@ async function toggleReaction(room: Room, ev: MatrixEvent, key: string): Promise
   if (!id) return;
   const rel = room.relations.getChildEventsForEvent(id, RelationType.Annotation, EventType.Reaction);
   const existing = [...(rel?.getRelations() ?? [])].find((r) => r.getSender() === me() && r.getRelation()?.key === key && !r.isRedacted());
+  // One reaction per person: choosing another one takes the earlier one back.
+  const others = [...(rel?.getRelations() ?? [])].filter((r) => r.getSender() === me() && r.getRelation()?.key !== key && !r.isRedacted() && r.getId());
+  for (const old of others) await mx().redactEvent(room.roomId, old.getId()!).catch(() => {});
   if (existing?.getId()) await mx().redactEvent(room.roomId, existing.getId()!);
   else await mx().sendEvent(room.roomId, EventType.Reaction, { 'm.relates_to': { rel_type: RelationType.Annotation, event_id: id, key } });
   bump();
@@ -790,7 +797,7 @@ function MessageMenu({ room, menu, onClose, onReply, onEdit, onSelect }: { room:
   const [more, setMore] = useState(false);
   const [forwarding, setForwarding] = useState(false);
   const [readBy, setReadBy] = useState(false);
-  const [info, setInfo] = useState(false);
+  const [info, setInfo] = useState(Boolean(menu.info));
   const mine = ev.getSender() === me();
   const c = ev.getContent();
   const caption = typeof c['de.kimbo.caption'] === 'string' ? (c['de.kimbo.caption'] as string) : '';
@@ -1008,6 +1015,17 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
   const [attach, setAttach] = useState<false | 'menu' | 'poll' | 'place' | 'later' | 'contact'>(false);
   const [locating, setLocating] = useState(false);
   const [caret, setCaret] = useState(0);
+  // Words are marked: offer to make them bold, slanted, struck through or typewriter.
+  const [marked, setMarked] = useState(false);
+  useEffect(() => {
+    // Dragging the selection handles on a phone reports itself only this way.
+    const onSel = () => {
+      const el = area.current;
+      if (el && document.activeElement === el) setMarked(el.selectionEnd > el.selectionStart);
+    };
+    document.addEventListener('selectionchange', onSel);
+    return () => document.removeEventListener('selectionchange', onSel);
+  }, []);
   // People called by name in the text being written: "@Name" → who is meant.
   const called = useRef(new Map<string, string>());
   const wantCaret = useRef<number | null>(null);
@@ -1182,6 +1200,22 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
     requestAnimationFrame(() => el?.setSelectionRange(at[0] + emoji.length, at[0] + emoji.length));
   };
 
+  /** Put marks around the selected words; the same marks again take them away. */
+  const wrap = (mark: string) => {
+    const el = area.current;
+    if (!el) return;
+    const [from, to] = [el.selectionStart, el.selectionEnd];
+    if (from === to) return;
+    const inner = text.slice(from, to);
+    const has = inner.length >= 2 * mark.length && inner.startsWith(mark) && inner.endsWith(mark);
+    const next = has ? inner.slice(mark.length, -mark.length) : mark + inner + mark;
+    setText(text.slice(0, from) + next + text.slice(to));
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(from, from + next.length);
+    });
+  };
+
   const sendExtra = (content: Record<string, unknown>) => {
     const ttl = expireMs(room);
     if (ttl > 0) content[EXPIRE_FIELD] = ttl;
@@ -1260,6 +1294,13 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
       </Sheet>
     )}
     <footer className="composer glass">
+      {marked && !recording && !voice && (
+        <div className="format-bar" role="toolbar" aria-label="Text hervorheben">
+          {([['*', 'Fett', 'b'], ['_', 'Kursiv', 'i'], ['~', 'Durchgestrichen', 's'], ['`', 'Schreibmaschine', 'code']] as const).map(([mark, label, tag]) => (
+            <button key={mark} className={`fmt fmt-${tag}`} aria-label={label} onMouseDown={(e) => e.preventDefault()} onTouchStart={(e) => e.preventDefault()} onTouchEnd={(e) => (e.preventDefault(), wrap(mark))} onClick={() => wrap(mark)}>{label}</button>
+          ))}
+        </div>
+      )}
       {offers.length > 0 && (
         <div className="mention-list" role="listbox" aria-label="Person erwähnen">
           {offers.map((m) => (
@@ -1348,7 +1389,11 @@ function Composer({ room, reply, editing, onDone }: { room: Room; reply: MatrixE
               setCaret(e.target.selectionStart ?? e.target.value.length);
               typingNow(e.target.value);
             }}
-            onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+            onSelect={(e) => {
+              setCaret(e.currentTarget.selectionStart ?? 0);
+              setMarked(e.currentTarget.selectionEnd > e.currentTarget.selectionStart);
+            }}
+            onBlur={() => setTimeout(() => setMarked(false), 150)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !coarse && !e.nativeEvent.isComposing) {
                 e.preventDefault();

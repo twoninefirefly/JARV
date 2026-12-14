@@ -40,6 +40,8 @@ export type Vault = {
   defaultBurn?: number;
   /** Chats in which the others do not see that you have read. */
   noReceipts?: string[];
+  /** Devices of this account that were already seen here. */
+  knownDevices?: string[];
   /** Half-written messages, per chat. */
   drafts?: Record<string, string>;
 };

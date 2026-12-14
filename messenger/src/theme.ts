@@ -1,13 +1,18 @@
-// The colour of the app. Most looks are dark and differ in tone and accent;
-// Pink and Creme also change the shapes: how round buttons and bubbles are,
-// and Creme is the one light look, set like writing paper.
+// The colour of the app. Dark looks differ in tone and accent; the light ones
+// share the paper rules (data-tone) and bring their own colours and buttons.
+// Pink and Creme also change the shapes.
 export const THEMES = [
-  { id: 'dark', label: 'Dark Mode', bar: '#000000' },
-  { id: 'midnight', label: 'Midnight', bar: '#05070d' },
-  { id: 'gold', label: 'Gold', bar: '#000000' },
-  { id: 'platin', label: 'Platin', bar: '#111214' },
-  { id: 'pink', label: 'Pink', bar: '#14060d' },
-  { id: 'creme', label: 'Creme', bar: '#f3ead9' },
+  { id: 'dark', label: 'Dark Mode', bar: '#000000', tone: 'dark', dot: 'linear-gradient(135deg, #2a2a2e, #000)' },
+  { id: 'midnight', label: 'Midnight', bar: '#05070d', tone: 'dark', dot: 'linear-gradient(135deg, #c9dbff, #1a2647)' },
+  { id: 'gold', label: 'Gold', bar: '#000000', tone: 'dark', dot: 'linear-gradient(135deg, #f6e7c2, #3a2d12)' },
+  { id: 'platin', label: 'Platin', bar: '#111214', tone: 'dark', dot: 'linear-gradient(135deg, #eceef2, #3a3c42)' },
+  { id: 'smaragd', label: 'Smaragd', bar: '#040807', tone: 'dark', dot: 'linear-gradient(135deg, #a6ebc9, #0f3325)' },
+  { id: 'bordeaux', label: 'Bordeaux', bar: '#0a0405', tone: 'dark', dot: 'linear-gradient(135deg, #f2b8c0, #3d1119)' },
+  { id: 'pink', label: 'Pink', bar: '#14060d', tone: 'dark', dot: 'linear-gradient(135deg, #f5569d, #14060d)' },
+  { id: 'creme', label: 'Creme', bar: '#f3ead9', tone: 'light', dot: 'linear-gradient(135deg, #fbf6ea, #8a5326)' },
+  { id: 'champagner', label: 'Champagner', bar: '#f1e9dc', tone: 'light', dot: 'linear-gradient(135deg, #f6e9cb, #bd9b62 55%, #dfc797)' },
+  { id: 'silber', label: 'Silber', bar: '#eceef1', tone: 'light', dot: 'linear-gradient(135deg, #ffffff, #b9c0c9 55%, #e6e9ed)' },
+  { id: 'hell', label: 'Hell', bar: '#f4f5f7', tone: 'light', dot: 'linear-gradient(135deg, #ffffff, #1f6feb)' },
 ] as const;
 export type Theme = (typeof THEMES)[number];
 const KEY = 'kimbo.theme';
@@ -29,6 +34,7 @@ export function applyTheme(id?: string): Theme {
     // see above
   }
   document.documentElement.dataset.theme = current.id;
+  document.documentElement.dataset.tone = current.tone;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', current.bar);
   return current;
 }

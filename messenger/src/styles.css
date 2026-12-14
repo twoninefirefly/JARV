@@ -1080,11 +1080,18 @@ html[data-theme='silber'], html[data-theme='hell'] { --pattern-tint: invert(1) g
 .auth.locked::before,
 .chat::before {
   content: ''; position: absolute; inset: -16px; z-index: 0; pointer-events: none;
-  /* Tilting the phone moves the picture a little, as if it lay behind the glass. */
-  transform: translate3d(var(--tilt-x, 0px), var(--tilt-y, 0px), 0); will-change: transform;
   background: var(--home-pattern, none) center / cover; opacity: calc(0.6 * var(--pattern-strength, 1)); filter: var(--pattern-tint);
 }
-.auth.locked::before { position: fixed; }
+.auth.locked::before { position: fixed; inset: -4%; animation: drift 46s ease-in-out infinite alternate; will-change: transform; backface-visibility: hidden; }
+/* Behind the code the picture drifts and breathes, very slowly. It is the same
+   picture, only moved by the graphics chip: nothing to load, nothing to wait for. */
+@keyframes drift {
+  0% { transform: translate3d(-1.6%, -1.1%, 0) scale(1.03); }
+  50% { transform: translate3d(1.2%, 0.4%, 0) scale(1.09); }
+  100% { transform: translate3d(-0.4%, 1.5%, 0) scale(1.05); }
+}
+@media (prefers-reduced-motion: reduce) { .auth.locked::before { animation: none; } }
+html[data-fx='light'] .auth.locked::before { animation: none; }
 .auth.locked { overflow: hidden; overflow: clip; }
 .auth.locked > * { position: relative; z-index: 1; }
 .chat::before,
@@ -1434,7 +1441,10 @@ html[data-tone='light'], html[data-tone='light'] body { background: var(--bg); }
 .pull-hint.reply { left: 6px; }
 .pull-hint.info { right: 6px; }
 .msg-col[data-pull^='reply'] .pull-hint.reply, .msg-col[data-pull^='info'] .pull-hint.info { opacity: calc(var(--pull, 0) * 0.95); transform: scale(calc(0.5 + var(--pull, 0) * 0.5)); }
-.msg-col[data-pull$='armed'] .pull-hint { background: var(--accent); color: var(--on-accent, #000); transition: background 0.12s, color 0.12s; }
+.msg-col[data-pull$='armed'] .pull-hint { background: var(--accent); color: var(--on-accent, #000); transition: background 0.12s, color 0.12s; animation: catch 0.26s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes catch { 0% { transform: scale(0.8); } 55% { transform: scale(1.28); } 100% { transform: scale(1); } }
+.chat-row[data-swipe$='armed']::before, .chat-row[data-swipe$='armed']::after { animation: catch-row 0.24s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes catch-row { 0% { filter: brightness(1.5); } 100% { filter: none; } }
 .msg-col .bubble { position: relative; z-index: 1; }
 
 /* A swiped chat row uncovers a coloured field with the name of what will happen. */

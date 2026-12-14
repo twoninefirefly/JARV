@@ -1,3 +1,4 @@
+import { tick } from '../haptic';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Direction, EventStatus, EventType, RelationType, type MatrixEvent, type Room } from 'matrix-js-sdk';
 import { EXPIRE_FIELD, acceptIdentity, activityOf, app, bump, loadUntil, mayPin, pinMessage, pinnedMessage, whereAmI, changedIdentities, clock, dayLabel, dmPartner, expireMs, expiresAt, isVisibleEvent, markRead, me, mx, indexLoaded, offline, presenceLine, startCall, useApp, waitingCount, isNotes } from '../mx';
@@ -471,10 +472,11 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
             d.dx = dx;
             const el = e.currentTarget;
             // The bubble follows the finger and gets heavier the further it goes, like a rubber band.
-            const move = Math.sign(dx) * 92 * (1 - Math.exp(-Math.abs(dx) / 82));
-            const armed = Math.abs(dx) > 58;
+            // Past the mark it catches and holds there; it lets go again only a good bit further back.
+            const armed = Math.abs(dx) > (d.armed ? 40 : 58);
+            const move = armed ? Math.sign(dx) * 64 : Math.sign(dx) * 92 * (1 - Math.exp(-Math.abs(dx) / 82));
             // To the right: answer. To the left: when it was sent and read.
-            el.style.transition = 'none';
+            el.style.transition = armed !== d.armed ? 'transform .16s cubic-bezier(.3, 1.5, .5, 1)' : armed ? el.style.transition : 'none';
             el.style.willChange = 'transform';
             el.style.transform = `translate3d(${move}px, 0, 0)`;
             const col = el.parentElement!;
@@ -482,7 +484,7 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
             col.dataset.pull = dx > 0 ? (armed ? 'reply armed' : 'reply') : armed ? 'info armed' : 'info';
             if (armed !== d.armed) {
               d.armed = armed;
-              if (armed) navigator.vibrate?.(8);
+              if (armed) tick();
             }
           }}
           onTouchEnd={(e) => {
@@ -498,9 +500,11 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
             e.currentTarget.style.transform = '';
             e.currentTarget.style.willChange = '';
             delete e.currentTarget.parentElement!.dataset.pull;
+            const go = d.armed;
             d.armed = false;
-            if (d.dx > 58) onReply();
-            else if (d.dx < -58) onMenu(0, 0, true);
+            if (go) tick();
+            if (go && d.dx > 0) onReply();
+            else if (go) onMenu(0, 0, true);
             d.dx = 0;
             d.on = false;
           }}

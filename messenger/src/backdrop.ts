@@ -108,41 +108,6 @@ export function setChatBackdrop(roomId: string, id: string | null): void {
   store(CHATS, JSON.stringify(all));
 }
 
-/**
- * Tilting the phone shifts the picture a few points, as if it lay a little
- * behind the glass. iPhones ask for permission first, and only after a tap.
- */
-export function installTilt(): void {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('DeviceOrientationEvent' in window)) return;
-  const root = document.documentElement;
-  let base: { b: number; g: number } | null = null;
-  let frame = 0;
-  const onTilt = (e: DeviceOrientationEvent): void => {
-    if (e.beta === null || e.gamma === null) return;
-    base ??= { b: e.beta, g: e.gamma };
-    // The resting position follows slowly, so the picture settles however the phone is held.
-    base.b += (e.beta - base.b) * 0.02;
-    base.g += (e.gamma - base.g) * 0.02;
-    const x = Math.max(-12, Math.min(12, (e.gamma - base.g) * 0.6));
-    const y = Math.max(-12, Math.min(12, (e.beta - base.b) * 0.6));
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => {
-      root.style.setProperty('--tilt-x', `${x.toFixed(1)}px`);
-      root.style.setProperty('--tilt-y', `${y.toFixed(1)}px`);
-    });
-  };
-  const listen = (): void => window.addEventListener('deviceorientation', onTilt, { passive: true });
-  const ask = (DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> }).requestPermission;
-  // Listening is harmless everywhere; where permission is needed, nothing arrives before it is given.
-  listen();
-  if (typeof ask !== 'function') return;
-  const onTap = (): void => {
-    window.removeEventListener('click', onTap);
-    ask.call(DeviceOrientationEvent).catch(() => {});
-  };
-  window.addEventListener('click', onTap);
-}
-
 /** Shrink a picked photo so it is light to keep and quick to draw. */
 export async function shrinkPhoto(file: Blob, longest = 1280): Promise<string> {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });

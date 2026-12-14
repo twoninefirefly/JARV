@@ -4,7 +4,7 @@ import { App } from './ui/App';
 import { boot, openRoom } from './mx';
 import { applySkin } from './skin';
 import { applyBubble, applyEffects, applyTextSize, applyTheme } from './theme';
-import { applyBackdrop, installTilt } from './backdrop';
+import { applyBackdrop } from './backdrop';
 import './styles.css';
 
 applySkin();
@@ -13,7 +13,6 @@ applyTextSize();
 applyEffects();
 applyBubble();
 applyBackdrop();
-installTilt();
 
 /** If a screen fails to draw, say so and offer a way back instead of a blank page. */
 class Safety extends Component<{ children: ReactNode }, { broken: boolean }> {

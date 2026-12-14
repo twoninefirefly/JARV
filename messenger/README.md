@@ -82,7 +82,8 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Einladen per QR-Code oder Link direkt in der App (Einstellungen → „Jemanden einladen“): für eine Person oder bis zu 10 bzw. 50 Anmeldungen, gültig 7 Tage. Erstellen kann sie nur das Konto, das den Server betreibt
 - Wer eine Einladung öffnet, sieht zuerst eine Seite, die erklärt, was ihn erwartet, dann die Anmeldung
 - Nach der Anmeldung: eigenen Code festlegen, Fingerabdruck oder Gesicht einschalten, kurze Einführung in fünf Karten (jederzeit wieder unter Einstellungen → „Kurze Einführung“)
-- Wischen mit Widerstand, sichtbarem Ziel und kurzem Vibrieren beim Einrasten
+- Wischen mit Widerstand und sichtbarem Ziel; an der Marke rastet es ein und tickt kurz (Android vibriert, neuere iPhones ticken über einen versteckten Schalter)
+- Das Bild hinter dem Code treibt sehr langsam (ersetzt das Mitbewegen beim Neigen; ohne Ladezeit, aus bei „Bewegung reduzieren“ und im Tempo „Leicht und schnell“)
 - Auf Fotos malen, schreiben und Stellen schwärzen; mehrere Fotos erscheinen als ein Block
 - Kontakt teilen: eine Karte, über die der andere direkt einen Chat beginnt
 - Ordner über der Chatliste (Alle, Ungelesen, Gruppen, eigene); eigene Ordner bleiben auf dem Gerät

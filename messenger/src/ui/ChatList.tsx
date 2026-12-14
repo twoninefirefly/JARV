@@ -1,3 +1,4 @@
+import { tick } from '../haptic';
 import { useEffect, useRef, useState } from 'react';
 import { EventStatus, EventType, type MatrixEvent, type Room } from 'matrix-js-sdk';
 import { app, bump, ackDevices, movePinned, chatRooms, clock, createGroup, dayLabel, dmPartner, findMessages, isArchived, isMarkedUnread, isOnline, isPinned, markRead, setArchived, setMarkedUnread, setPinned, lastVisibleEvent, me, mx, openDirectChat, searchEnabled, toUserId, useApp, waitingToSend, type Hit } from '../mx';
@@ -141,14 +142,15 @@ function ChatRow({ room, onMenu }: { room: Room; onMenu: () => void }) {
         if (!sw.on) return;
         sw.dx = dx;
         const el = e.currentTarget;
-        const armed = Math.abs(dx) > 64;
-        el.style.transition = 'none';
+        // Past the mark the row catches and holds; it lets go again only a good bit further back.
+        const armed = Math.abs(dx) > (sw.armed ? 46 : 64);
+        el.style.transition = armed !== sw.armed ? 'transform .16s cubic-bezier(.3, 1.5, .5, 1)' : armed ? el.style.transition : 'none';
         el.style.willChange = 'transform';
-        el.style.transform = `translate3d(${Math.sign(dx) * 118 * (1 - Math.exp(-Math.abs(dx) / 96))}px, 0, 0)`;
+        el.style.transform = `translate3d(${armed ? Math.sign(dx) * 112 : Math.sign(dx) * 118 * (1 - Math.exp(-Math.abs(dx) / 96))}px, 0, 0)`;
         el.dataset.swipe = (dx < 0 ? 'left' : 'right') + (armed ? ' armed' : '');
         if (armed !== sw.armed) {
           sw.armed = armed;
-          if (armed) navigator.vibrate?.(8);
+          if (armed) tick();
         }
       }}
       onTouchEnd={(e) => {
@@ -164,9 +166,11 @@ function ChatRow({ room, onMenu }: { room: Room; onMenu: () => void }) {
         el.style.transform = '';
         el.style.willChange = '';
         setTimeout(() => (el.dataset.swipe = ''), 340);
+        const go = sw.armed;
         sw.armed = false;
-        if (sw.dx < -64) void setArchived(room, !isArchived(room)).catch(() => {});
-        else if (sw.dx > 64) {
+        if (go) tick();
+        if (go && sw.dx < 0) void setArchived(room, !isArchived(room)).catch(() => {});
+        else if (go) {
           if (isMarkedUnread(room) || room.getUnreadNotificationCount() > 0) markRead(room);
           else void setMarkedUnread(room, true).catch(() => {});
           bump();

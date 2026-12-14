@@ -9,7 +9,7 @@ import { ClientEvent, type MatrixClient } from 'matrix-js-sdk';
 import { CallDirection, CallErrorCode, CallEvent, CallParty, CallState, CallType, type MatrixCall } from 'matrix-js-sdk/lib/webrtc/call';
 import { CallEventHandlerEvent } from 'matrix-js-sdk/lib/webrtc/callEventHandler';
 import { app, bump, dmPartner, notifyCall } from './mx';
-import { vault } from './vault';
+import { updateVault, vault, type CallEntry } from './vault';
 
 let active: MatrixCall | null = null;
 let wantVideo = false;
@@ -56,10 +56,34 @@ function sync(): void {
   bump();
 }
 
+// ---- the list of calls ---------------------------------------------------------
+// Kept only on this device, locked with everything else. The server sees that two
+// people exchange messages, not that it was a call; this list stays out of its reach.
+
+export const callLog = (): CallEntry[] => vault().calls ?? [];
+export const missedCalls = (): number => callLog().filter((c) => c.missed && c.at > (vault().callsSeen ?? 0)).length;
+export function markCallsSeen(): void {
+  if (missedCalls() > 0) void updateVault({ callsSeen: Date.now() }).then(bump, () => {});
+}
+export async function clearCallLog(): Promise<void> {
+  await updateVault({ calls: [], callsSeen: Date.now() });
+  bump();
+}
+function logCall(call: MatrixCall, video: boolean, declined: boolean): void {
+  const out = call.direction === CallDirection.Outbound;
+  // After a restart the last call can pass by once more; it is already in the list.
+  if (callLog().some((c) => c.id === call.callId)) return;
+  const entry: CallEntry = { roomId: call.roomId, video, out, at: Date.now(), secs: since ? Math.round((Date.now() - since) / 1000) : 0, missed: !out && !since && !declined, id: call.callId };
+  void updateVault({ calls: [entry, ...callLog()].slice(0, 100) }).then(bump, () => {});
+}
+let declined = false;
+
 function finish(note: string): void {
   tone(null);
   const call = active;
   active = null;
+  if (call) logCall(call, app.call?.video ?? false, declined || call.hangupReason === CallErrorCode.AnsweredElsewhere);
+  declined = false;
   if (!app.call) return;
   app.call = { ...app.call, phase: 'ended', local: undefined, remote: undefined, note };
   bump();
@@ -159,7 +183,10 @@ export function endCall(): void {
     bump();
     return;
   }
-  if (call.state === CallState.Ringing) call.reject();
+  if (call.state === CallState.Ringing) {
+    declined = true;
+    call.reject();
+  }
   else call.hangup(CallErrorCode.UserHangup, false);
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { app, bump, chatRooms, isArchived, isMarkedUnread, me, mx, openDirectChat, toUserId, useApp } from '../mx';
+import { Calls } from './Calls';
+import { app, bump, missedCalls, chatRooms, isArchived, isMarkedUnread, me, mx, openDirectChat, toUserId, useApp } from '../mx';
 import { Auth, RecoveryEnter, RecoverySetup, RecoveryShow } from './Auth';
 import { ChatList } from './ChatList';
 import { ChatView } from './ChatView';
@@ -37,7 +38,8 @@ export function closeChat(): void {
 
 export function App() {
   useApp();
-  const [tab, setTab] = useState<'chats' | 'settings' | 'du'>('chats');
+  const [tab, setTab] = useState<'chats' | 'calls' | 'settings' | 'du'>('chats');
+  const missed = missedCalls();
 
   useEffect(() => {
     const onPop = () => {
@@ -110,11 +112,15 @@ export function App() {
   return (
     <div className={`shell ${room ? 'has-chat' : ''}`}>
       <aside className="pane-list">
-        {tab === 'chats' ? <ChatList /> : <Settings key={tab} part={tab === 'du' ? 'du' : 'app'} />}
+        {tab === 'chats' ? <ChatList /> : tab === 'calls' ? <Calls /> : <Settings key={tab} part={tab === 'du' ? 'du' : 'app'} />}
         <nav className="tabbar glass">
           <button className={tab === 'chats' ? 'on' : ''} onClick={() => setTab('chats')}>
             <span className="tab-icon"><Icon.chats />{unread > 0 && <i className="tab-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</i>}</span>
             <span>Chats</span>
+          </button>
+          <button className={tab === 'calls' ? 'on' : ''} onClick={() => setTab('calls')}>
+            <span className="tab-icon"><Icon.phone />{missed > 0 && <i className="tab-badge" aria-hidden="true">{missed}</i>}</span>
+            <span>Anrufe</span>
           </button>
           <button className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}><Icon.settings /><span>Einstellungen</span></button>
           {/* The person's own corner, marked by their picture rather than a symbol. */}

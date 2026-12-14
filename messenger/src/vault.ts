@@ -42,10 +42,15 @@ export type Vault = {
   noReceipts?: string[];
   /** Devices of this account that were already seen here. */
   knownDevices?: string[];
+  /** The calls made and received on this device, newest first. Only kept here. */
+  calls?: CallEntry[];
+  /** Up to when the list of calls was looked at. */
+  callsSeen?: number;
   /** Half-written messages, per chat. */
   drafts?: Record<string, string>;
 };
 
+export type CallEntry = { roomId: string; video: boolean; out: boolean; at: number; secs: number; missed: boolean; id?: string };
 export type Later = { id: string; roomId: string; body: string; at: number };
 export type Folder = { id: string; name: string; rooms: string[] };
 export type Star = { id: string; roomId: string; ts: number; sender: string; text: string; until?: number };

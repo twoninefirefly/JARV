@@ -3,7 +3,7 @@
 // messages live in this page until it is closed.
 import { useSyncExternalStore } from 'react';
 import { EventStatus, EventType, RelationType } from './sdk';
-import { hasPin, unlock, updateVault, vault } from './vault';
+import { hasPin, unlock, updateVault, vault, type CallEntry } from './vault';
 import { tryDecoy } from './decoy';
 import { playTone } from '../tones';
 import { ONCE_FIELD, OPENED_FIELD, POLL_FIELD, VOTE_FIELD, mutedNow, packActivity, parseActivity, relativeDay, splitExpiry, type Activity, type CallInfo } from '../shared';
@@ -730,6 +730,35 @@ const setCall = (patch: Partial<CallInfo> | null): void => {
   bump();
 };
 
+/** A few calls from the past days, so the list is not empty on the first look. */
+export const callLog = (): CallEntry[] => {
+  if (!vault().calls) {
+    const dm = chatRooms().filter((r: any) => dmPartner(r));
+    const at = (h: number) => Date.now() - h * 3600_000;
+    vault().calls = [
+      { roomId: dm[0]?.roomId, video: false, out: false, at: at(2), secs: 0, missed: true },
+      { roomId: dm[1]?.roomId, video: true, out: true, at: at(20), secs: 754, missed: false },
+      { roomId: dm[0]?.roomId, video: false, out: false, at: at(27), secs: 191, missed: false },
+      { roomId: dm[2]?.roomId, video: false, out: true, at: at(70), secs: 0, missed: false },
+    ].filter((c) => c.roomId) as CallEntry[];
+  }
+  return vault().calls!;
+};
+export const missedCalls = (): number => callLog().filter((c) => c.missed && c.at > (vault().callsSeen ?? 0)).length;
+export function markCallsSeen(): void {
+  if (missedCalls() > 0) void updateVault({ callsSeen: Date.now() }).then(bump);
+}
+export async function clearCallLog(): Promise<void> {
+  await updateVault({ calls: [], callsSeen: Date.now() });
+  bump();
+}
+const logCall = (): void => {
+  const c = app.call;
+  if (!c) return;
+  void updateVault({ calls: [{ roomId: c.roomId, video: c.video, out: c.phase !== 'incoming' && !incomingCall, at: Date.now(), secs: c.since ? Math.round((Date.now() - c.since) / 1000) : 0, missed: false }, ...callLog()].slice(0, 100) });
+};
+let incomingCall = false;
+
 export const callsSupported = (): boolean => true;
 export const refreshCallRelay = (): void => {};
 
@@ -741,13 +770,16 @@ export async function startCall(roomId: string, video: boolean): Promise<void> {
 }
 
 export async function answerCall(): Promise<void> {
+  incomingCall = true;
   setCall({ phase: 'connecting' });
   callTimer = window.setTimeout(() => setCall({ phase: 'connected', since: Date.now() }), 700);
 }
 
 export function endCall(): void {
   clearTimeout(callTimer);
-  if (!app.call) return;
+  if (!app.call || app.call.phase === 'ended') return;
+  logCall();
+  incomingCall = false;
   setCall({ phase: 'ended', note: app.call.since ? 'Anruf beendet' : app.call.phase === 'incoming' ? 'Abgelehnt' : 'Abgebrochen' });
   callTimer = window.setTimeout(() => setCall(null), 1200);
 }

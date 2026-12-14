@@ -1413,3 +1413,18 @@ html[data-tone='light'], html[data-tone='light'] body { background: var(--bg); }
 :root[data-theme='champagner'] { --avatar-bg: #e7d8ba; --avatar-ink: #5c4420; }
 :root[data-theme='silber'] { --avatar-bg: #d9dde3; --avatar-ink: #2f3742; }
 :root[data-theme='hell'] { --avatar-bg: #dfe9fb; --avatar-ink: #164a9e; }
+
+/* ---- calls ------------------------------------------------------------------------------- */
+.calls-view .list-head-row { display: flex; align-items: center; justify-content: space-between; }
+.text-btn { color: var(--accent); font-size: 15px; padding: 6px 4px; }
+.call-row { display: flex; align-items: center; gap: 6px; padding: 8px 12px 8px 16px; }
+.call-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; }
+.call-row .row-detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.call-row.missed .row-title, .call-row.missed .call-way { color: var(--danger); }
+.call-way { font-style: normal; margin-right: 5px; font-weight: 700; color: var(--green, #3ccf7a); }
+.call-way.out { color: var(--label2); }
+.call-buttons { display: flex; gap: 2px; flex: none; }
+.call-buttons .round-btn { width: 40px; height: 40px; color: var(--accent); }
+.call-buttons .round-btn:disabled { opacity: 0.35; }
+/* Four places in the bar now: a little tighter. */
+.tabbar button { min-width: 0; padding-left: 10px; padding-right: 10px; }

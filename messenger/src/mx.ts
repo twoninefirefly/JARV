@@ -23,7 +23,7 @@ import {
 import { CrossSigningKey, CryptoEvent, OnlySignedDevicesIsolationMode } from 'matrix-js-sdk/lib/crypto-api';
 import { decodeRecoveryKey } from 'matrix-js-sdk/lib/crypto-api/recovery-key';
 import { dropCall, installCalls } from './calls';
-export { answerCall, callsSupported, endCall, refreshCallRelay, setCallCamera, setCallMuted, startCall } from './calls';
+export { callLog, clearCallLog, markCallsSeen, missedCalls, answerCall, callsSupported, endCall, refreshCallRelay, setCallCamera, setCallMuted, startCall } from './calls';
 import type { CallInfo } from './shared';
 import { ACTIVITY_MAX, EXPIRY_ROOM, ONCE_FIELD, OPENED_FIELD, VOTE_FIELD, clock, mutedNow, packActivity, parseActivity, relativeDay, splitExpiry, type Activity } from './shared';
 export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from './shared';

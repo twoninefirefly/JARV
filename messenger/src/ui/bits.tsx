@@ -26,6 +26,8 @@ export const Icon = {
   play: () => <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.500v13a1 1 0 0 0 1.500.900l10.500-6.500a1 1 0 0 0 0-1.700L9.500 4.600A1 1 0 0 0 8 5.500z" /></svg>,
   pause: () => <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z" /></svg>,
   file: () => svg(<><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></>),
+  reply: () => svg(<path d="M10 7L5 12l5 5M5 12h9a5 5 0 0 1 5 5v1" />, 18),
+  info: () => svg(<><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8v.2" /></>, 18),
   chevron: () => svg(<path d="M9 6l6 6-6 6" />, 16),
   trash: () => svg(<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />, 20),
   check: () => svg(<path d="M5 12.500l4.500 4.500L19 7.500" />, 20),

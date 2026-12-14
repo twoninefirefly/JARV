@@ -78,6 +78,11 @@ Repositorys nichts zu tun. Es kann jederzeit in ein eigenes Repository umziehen.
 - Leiste zum Hervorheben markierter Wörter (fett, kursiv, durchgestrichen, Schreibmaschine)
 - Warnung auf allen eigenen Geräten, wenn sich ein neues Gerät ins Konto einloggt
 - Fünf weitere Farbvarianten: Smaragd und Bordeaux (dunkel), Champagner und Silber (hell, mit Schaltflächen wie gebürstetes Metall), Hell
+- Reiter „Anrufe“ mit Liste der letzten Anrufe (bleibt auf dem Gerät) und Zähler für verpasste
+- Einladen per QR-Code oder Link direkt in der App (Einstellungen → „Jemanden einladen“): für eine Person oder bis zu 10 bzw. 50 Anmeldungen, gültig 7 Tage. Erstellen kann sie nur das Konto, das den Server betreibt
+- Wer eine Einladung öffnet, sieht zuerst eine Seite, die erklärt, was ihn erwartet, dann die Anmeldung
+- Nach der Anmeldung: eigenen Code festlegen, Fingerabdruck oder Gesicht einschalten, kurze Einführung in fünf Karten (jederzeit wieder unter Einstellungen → „Kurze Einführung“)
+- Wischen mit Widerstand, sichtbarem Ziel und kurzem Vibrieren beim Einrasten
 - Auf Fotos malen, schreiben und Stellen schwärzen; mehrere Fotos erscheinen als ein Block
 - Kontakt teilen: eine Karte, über die der andere direkt einen Chat beginnt
 - Ordner über der Chatliste (Alle, Ungelesen, Gruppen, eigene); eigene Ordner bleiben auf dem Gerät
@@ -251,6 +256,12 @@ Deine Aufgabe, alles ohne oder mit wenig Kosten:
 2. **Automatische Updates.** `unattended-upgrades` fürs System, einmal im Monat `docker compose pull && docker compose up -d`.
 3. **Hoster-Konto mit Zwei-Faktor.** Wer das Hoster-Konto übernimmt, übernimmt den Server.
 4. **Langes Admin-Passwort**, nur im Passwortmanager. Das Admin-Konto nicht zum Chatten benutzen.
+   Für Einladungen aus der App leitet `deploy/Caddyfile` genau eine Adresse der
+   Verwaltung durch (`POST /_synapse/admin/v1/registration_tokens/new`); der Server
+   verlangt dort weiterhin die Anmeldung des Betreiber-Kontos. Alles andere unter
+   `/_synapse/` bleibt von außen gesperrt.
+   Einladen aus der App heißt also: mit dem Betreiber-Konto angemeldet sein. Wer das
+   nicht möchte, erzeugt Einladungen weiter mit dem Skript auf dem Server.
 5. **Einladungen kurzlebig halten.** Ein Link pro Person, über einen anderen Kanal schicken.
 6. **Backups verschlüsseln.** Der Ordner `deploy/synapse/` enthält die Datenbank. Nachrichten darin sind verschlüsselt, Metadaten (wer mit wem, wann) nicht.
 7. **Mitglieder anleiten:** Wiederherstellungsschlüssel in den Passwortmanager, Gerätesperre aktiv, unbekannte Geräte in den Einstellungen abmelden.

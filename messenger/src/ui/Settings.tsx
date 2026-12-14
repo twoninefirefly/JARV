@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { InviteSheet, Tutorial } from './Welcome';
 import type { IMyDevice } from 'matrix-js-sdk';
 import { activityOf, app, bump, logout, me, mx, openNotes, refreshCallRelay, indexSize, saveSettings, searchEnabled, setSearch, useApp } from '../mx';
 import { updateVault, vault } from '../vault';
@@ -40,6 +41,8 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
   const [confirmOut, setConfirmOut] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const [skins, setSkins] = useState(false);
+  const [invite, setInvite] = useState(false);
+  const [tour, setTour] = useState(false);
   const [backdrop, setBackdrop] = useState(false);
   const [qr, setQr] = useState(false);
   const [starred, setStarred] = useState(false);
@@ -97,6 +100,8 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
           <Row title="Notizen an mich" detail="Ein Chat nur für dich: Einkaufsliste, Links, Gedanken. Verschlüsselt wie jeder andere." onClick={() => void openNotes().then(openChat, () => {})} />
           <Row title={<><Icon.star /> Gemerkte Nachrichten</>} detail={stars().length ? `${stars().length} gemerkt. Nur auf diesem Gerät.` : 'Halte eine Nachricht gedrückt und wähle „Merken“.'} onClick={() => setStarred(true)} />
           <Row title={<><Icon.qr /> Mein QR-Code</>} detail="Zum Abfotografieren, damit dich jemand ohne Abtippen findet." onClick={() => setQr(true)} />
+          <Row title="Jemanden einladen" detail="Einladung als QR-Code oder Link. Wer sie öffnet, bekommt alles erklärt und legt sein eigenes Konto an." onClick={() => setInvite(true)} />
+          <Row title="Kurze Einführung" detail="Die wichtigsten Handgriffe in einer Minute." onClick={() => setTour(true)} />
         </div>
           </>
         )}
@@ -246,6 +251,8 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
         )}
         <p className="version">Version 0.2 · Prototyp</p>
       </div>
+      {invite && <InviteSheet onClose={() => setInvite(false)} />}
+      {tour && <Tutorial onClose={() => setTour(false)} />}
       {qr && <MyQrCode onClose={() => setQr(false)} />}
       {sheet === 'storage' && <StorageSheet onClose={() => setSheet(null)} />}
       {sheet === 'export' && <OpenExportSheet onClose={() => setSheet(null)} />}

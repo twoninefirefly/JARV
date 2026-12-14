@@ -46,6 +46,8 @@ export type Vault = {
   calls?: CallEntry[];
   /** Up to when the list of calls was looked at. */
   callsSeen?: number;
+  /** False from signing up until the first set-up and tour are through. */
+  welcomed?: boolean;
   /** Half-written messages, per chat. */
   drafts?: Record<string, string>;
 };

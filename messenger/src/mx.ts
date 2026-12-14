@@ -181,6 +181,8 @@ export async function register(username: string, password: string, token: string
     throw new AuthError(describe(json.errcode, json.error ?? 'Registrierung fehlgeschlagen.'));
   }
   const session = await newSession(json);
+  // A new account gets the short set-up and tour once it is in.
+  await updateVault({ welcomed: false });
   await start(session, password);
   if (displayName.trim()) await mx().setDisplayName(displayName.trim()).catch(() => {});
 }
@@ -1039,6 +1041,21 @@ export async function ackDevices(): Promise<void> {
   await updateVault({ knownDevices: [...new Set([...(vault().knownDevices ?? []), ...app.newDevices.map((d) => d.id)])] });
   app.newDevices = [];
   bump();
+}
+
+/**
+ * A code that lets people sign up: for `uses` sign-ups, for seven days. Only the
+ * account that runs the server may make one; everyone else gets 'forbidden'.
+ */
+export async function createInvite(uses: number): Promise<string> {
+  const res = await fetch('/_synapse/admin/v1/registration_tokens/new', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${mx().getAccessToken()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uses_allowed: uses, expiry_time: Date.now() + 7 * 24 * 3600_000, length: 16 }),
+  });
+  if (res.status === 403 || res.status === 404) throw new Error('forbidden');
+  if (!res.ok) throw new Error('failed');
+  return String((await res.json()).token);
 }
 
 // ---- presence --------------------------------------------------------------

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Calls } from './Calls';
+import { Welcome } from './Welcome';
+import { vault } from '../vault';
 import { app, bump, missedCalls, chatRooms, isArchived, isMarkedUnread, me, mx, openDirectChat, toUserId, useApp } from '../mx';
 import { Auth, RecoveryEnter, RecoverySetup, RecoveryShow } from './Auth';
 import { ChatList } from './ChatList';
@@ -111,6 +113,7 @@ export function App() {
   const unread = chatRooms().filter((r) => !isArchived(r)).reduce((n, r) => n + (r.getUnreadNotificationCount() || (isMarkedUnread(r) ? 1 : 0)), 0);
   return (
     <div className={`shell ${room ? 'has-chat' : ''}`}>
+      {vault().welcomed === false && <Welcome />}
       <aside className="pane-list">
         {tab === 'chats' ? <ChatList /> : tab === 'calls' ? <Calls /> : <Settings key={tab} part={tab === 'du' ? 'du' : 'app'} />}
         <nav className="tabbar glass">

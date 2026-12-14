@@ -5,6 +5,9 @@ import react from '@vitejs/plugin-react';
 // the reverse proxy does in production. The client never needs a server URL.
 const homeserver = process.env.KIMBO_HOMESERVER ?? 'http://localhost:8008';
 
+// Besides the chat interface, only the one address for making invitation codes.
+const proxy = { '/_matrix': homeserver, '/_synapse/admin/v1/registration_tokens/new': homeserver };
+
 export default defineConfig({
   plugins: [react()],
   optimizeDeps: { exclude: ['@matrix-org/matrix-sdk-crypto-wasm'] },
@@ -24,6 +27,6 @@ export default defineConfig({
       },
     },
   },
-  server: { port: 5199, proxy: { '/_matrix': homeserver } },
-  preview: { port: 5199, proxy: { '/_matrix': homeserver } },
+  server: { port: 5199, proxy },
+  preview: { port: 5199, proxy },
 });

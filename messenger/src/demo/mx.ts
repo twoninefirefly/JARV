@@ -6,6 +6,13 @@ import { EventStatus, EventType, RelationType } from './sdk';
 import { hasPin, unlock, updateVault, vault, type CallEntry } from './vault';
 import { tryDecoy } from './decoy';
 import { playTone } from '../tones';
+import picKs from './pics/ks.webp';
+import picEs from './pics/es.webp';
+import picLena from './pics/lena.webp';
+import picTarik from './pics/tarik.webp';
+import picSee from './pics/see.webp';
+import picCamp from './pics/camp.webp';
+import picNacht from './pics/nacht.webp';
 import { ONCE_FIELD, OPENED_FIELD, POLL_FIELD, VOTE_FIELD, mutedNow, packActivity, parseActivity, relativeDay, splitExpiry, type Activity, type CallInfo } from '../shared';
 export { ACTIVITY_MAX, ACTIVITY_PRESETS, clock, dayLabel } from '../shared';
 
@@ -65,17 +72,17 @@ const now = Date.now();
 type Person = { userId: string; displayName: string; avatarUrl?: string; presence: string; currentlyActive: boolean; lastActive: number; status: string; getLastActiveTs(): number };
 
 const people = new Map<string, Person>();
-function person(id: string, displayName: string, online: boolean, lastActive: number, status = ''): string {
+function person(id: string, displayName: string, online: boolean, lastActive: number, status = '', avatarUrl?: string): string {
   const userId = `@${id}:${SERVER}`;
-  people.set(userId, { userId, displayName, presence: online ? 'online' : 'offline', currentlyActive: online, lastActive, status, getLastActiveTs: () => people.get(userId)!.lastActive });
+  people.set(userId, { userId, displayName, avatarUrl, presence: online ? 'online' : 'offline', currentlyActive: online, lastActive, status, getLastActiveTs: () => people.get(userId)!.lastActive });
   return userId;
 }
 
 person('alex', 'Alex', true, now);
-const KS = person('ks', 'K.S', true, now, packActivity('🍽️', 'Am Essen', now + 40 * MIN));
-const ES = person('es', 'E.S', false, now - 50 * MIN, packActivity('🏋️', 'Beim Sport'));
-const LENA = person('lena', 'Lena Schmitt', true, now);
-const TARIK = person('tarik', 'Tarik Demir', false, now - 9 * HOUR, packActivity('😴', 'Schlafe'));
+const KS = person('ks', 'K.S', true, now, packActivity('🍽️', 'Am Essen', now + 40 * MIN), picKs);
+const ES = person('es', 'E.S', false, now - 50 * MIN, packActivity('🏋️', 'Beim Sport'), picEs);
+const LENA = person('lena', 'Lena Schmitt', true, now, '', picLena);
+const TARIK = person('tarik', 'Tarik Demir', false, now - 9 * HOUR, packActivity('😴', 'Schlafe'), picTarik);
 const NOAH = person('noah', 'Noah Becker', false, now - 2 * DAY);
 person('sara', 'Sara Köhler', false, now - 3 * HOUR);
 person('paul', 'Paul Richter', true, now);
@@ -205,13 +212,10 @@ class DemoRoom {
 
 const reply = (to: Ev) => ({ 'm.relates_to': { 'm.in_reply_to': { event_id: to.id } } });
 
-/** A small drawn picture, so the preview has photos without shipping any. */
-function picture(sky: [string, string], ground: string, sun: string): Record<string, any> {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs><rect width="800" height="600" fill="url(#s)"/><circle cx="590" cy="210" r="70" fill="${sun}"/><path d="M0 430 L180 290 L330 400 L500 250 L690 410 L800 340 L800 600 L0 600Z" fill="${ground}" opacity=".85"/><path d="M0 500 Q200 430 400 500 T800 480 L800 600 L0 600Z" fill="${ground}"/></svg>`;
-  return { msgtype: 'm.image', body: 'Foto.jpg', info: { mimetype: 'image/svg+xml', w: 800, h: 600 }, file: { url: `data:image/svg+xml,${encodeURIComponent(svg)}` } };
-}
+/** A photo made for this preview. Nobody in the pictures exists. */
+const photo = (url: string, w = 880, h = 660): Record<string, any> => ({ msgtype: 'm.image', body: 'Foto.jpg', info: { mimetype: 'image/webp', w, h }, file: { url } });
 
-/** A short soft tone as a sound file, standing in for a voice message. */
+/** A silent sound file of the right length, standing in for a voice message. */
 function voice(seconds: number): Record<string, any> {
   const rate = 8000;
   const n = rate * seconds;
@@ -230,11 +234,8 @@ function voice(seconds: number): Record<string, any> {
   view.setUint16(34, 8, true);
   text(36, 'data');
   view.setUint32(40, n, true);
-  for (let i = 0; i < n; i++) {
-    const t = i / rate;
-    const wobble = Math.sin(2 * Math.PI * 3 * t) * 0.5 + 0.5;
-    bytes[44 + i] = 128 + Math.round(38 * wobble * Math.sin(2 * Math.PI * (180 + 60 * Math.sin(t * 2)) * t));
-  }
+  // Silence: the bars move, nothing is heard. A made-up voice would only be eerie.
+  bytes.fill(128, 44);
   const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
   return { msgtype: 'm.audio', body: 'Sprachnachricht', info: { mimetype: 'audio/wav', size: bytes.length, duration: seconds * 1000 }, file: { url }, 'org.matrix.msc3245.voice': {} };
 }
@@ -247,7 +248,7 @@ function seed(): void {
   ks.say(ME, 'Noch nichts geplant. Warum?', DAY + 3 * HOUR - 4 * MIN);
   const hike = ks.say(KS, 'Wir wollen zum See wandern, ungefähr 12 km. Kommst du mit?', DAY + 3 * HOUR - 6 * MIN);
   ks.react(hike, ME, '👍');
-  ks.send(KS, picture(['#8ec5fc', '#e0c3fc'], '#3a7d5c', '#fff3b0'), DAY + 3 * HOUR - 7 * MIN);
+  ks.send(KS, photo(picSee), DAY + 3 * HOUR - 7 * MIN);
   ks.say(ME, 'Sieht gut aus. Bin dabei!', DAY + 2 * HOUR, reply(hike));
   ks.say(KS, 'Super 🎉', DAY + 2 * HOUR - MIN);
   const time = ks.say(ME, 'Wann treffen wir uns? 9 Uhr am Bahnhof?', 95 * MIN);
@@ -289,20 +290,13 @@ function seed(): void {
   trip.say(LENA, '@Alex bringst du die Kühlbox mit? Ich bringe Kaffee ☕', 26 * MIN, { 'm.mentions': { user_ids: [ME] } });
   trip.unread = 1;
 
-  const es = new DemoRoom('!es', '', ES, [ES]);
-  es.say(ES, 'Kannst du mir das Rezept von gestern schicken?', 6 * HOUR);
-  es.say(ME, 'Klar: 500 g Nudeln, Tomaten, Knoblauch, Basilikum. Mehr nicht.', 6 * HOUR - 3 * MIN);
-  es.say(ES, 'Perfekt, danke dir!', 6 * HOUR - 5 * MIN);
-  es.say(ME, 'Viel Spaß beim Training 💪', 55 * MIN);
-  es.readUpTo.set(ES, 2);
-
   const lena = new DemoRoom('!lena', '', LENA, [LENA]);
   lena.say(ME, 'Hast du die Fotos vom Wochenende?', DAY + 7 * HOUR);
-  lena.send(LENA, picture(['#f6d365', '#fda085'], '#5b4a6b', '#fff'), DAY + 6 * HOUR);
+  lena.send(LENA, photo(picCamp), DAY + 6 * HOUR);
   const nice = lena.say(LENA, 'Das hier ist mein Lieblingsbild.', DAY + 6 * HOUR - MIN);
   lena.react(nice, ME, '❤️');
   lena.say(ME, '😍', DAY + 6 * HOUR - 3 * MIN);
-  lena.send(LENA, { ...picture(['#1d2b53', '#7e2553'], '#111a33', '#ffec99'), [ONCE_FIELD]: true }, DAY + 5 * HOUR);
+  lena.send(LENA, { ...photo(picNacht), [ONCE_FIELD]: true }, DAY + 5 * HOUR);
   lena.allRead();
   lena.getMember(LENA)!.typing = true;
 
@@ -319,7 +313,7 @@ function seed(): void {
   noah.allRead();
   noah.archived = true;
 
-  rooms.push(ks, trip, es, lena, tarik, noah);
+  rooms.push(ks, trip, lena, tarik, noah);
 }
 
 const roomOf = (roomId: string): DemoRoom => rooms.find((r) => r.roomId === roomId)!;
@@ -645,6 +639,11 @@ export async function movePinned(room: any, step: -1 | 1): Promise<void> {
   [pinned[at], pinned[to]] = [pinned[to], pinned[at]];
   pinned.forEach((r, i) => (r.pinOrder = (i + 1) / (pinned.length + 1)));
   bump();
+}
+
+/** The preview hands out a made-up code, so the page with the QR code can be looked at. */
+export async function createInvite(_uses: number): Promise<string> {
+  return 'beispiel-' + Math.random().toString(36).slice(2, 10);
 }
 
 export async function ackDevices(): Promise<void> {

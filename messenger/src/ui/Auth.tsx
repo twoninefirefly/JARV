@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { app, confirmRecoveryKeySaved, enterRecoveryKey, login, logout, register, setupRecovery } from '../mx';
 import { Icon } from './bits';
 import { Brand, SkinPicker } from './Security';
+import { InviteIntro } from './Welcome';
 
 export function Auth() {
   const [mode, setMode] = useState<'login' | 'register'>(() => (new URLSearchParams(location.search).get('einladung') ? 'register' : 'login'));
@@ -12,6 +13,8 @@ export function Auth() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [skins, setSkins] = useState(false);
+  // Coming from an invitation: first a page that says what this is.
+  const [intro, setIntro] = useState(() => Boolean(new URLSearchParams(location.search).get('einladung')));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -31,6 +34,7 @@ export function Auth() {
     }
   };
 
+  if (intro) return <InviteIntro onStart={() => setIntro(false)} onLogin={() => (setMode('login'), setIntro(false))} />;
   return (
     <div className="auth">
       <form className="auth-card" onSubmit={submit}>

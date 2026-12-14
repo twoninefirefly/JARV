@@ -94,7 +94,7 @@ function calledMe(room: Room, unread: number): boolean {
 function ChatRow({ room, onMenu }: { room: Room; onMenu: () => void }) {
   const press = useRef(0);
   const held = useRef(false);
-  const swipe = useRef({ x: 0, y: 0, dx: 0, on: false });
+  const swipe = useRef({ x: 0, y: 0, dx: 0, on: false, armed: false });
   const partner = dmPartner(room);
   const last = lastVisibleEvent(room);
   const unread = room.getUnreadNotificationCount();
@@ -111,6 +111,8 @@ function ChatRow({ room, onMenu }: { room: Room; onMenu: () => void }) {
   return (
     <button
       className={`chat-row ${app.openRoomId === room.roomId ? 'active' : ''}`}
+      data-left={isArchived(room) ? 'Zurückholen' : 'Archivieren'}
+      data-right={isMarkedUnread(room) || room.getUnreadNotificationCount() > 0 ? 'Gelesen' : 'Ungelesen'}
       onClick={() => {
         // Holding the row opened its menu; the finger lifting must not open the chat as well.
         if (held.current) held.current = false;
@@ -123,7 +125,7 @@ function ChatRow({ room, onMenu }: { room: Room; onMenu: () => void }) {
       onTouchStart={(e) => {
         held.current = false;
         const t = e.touches[0];
-        swipe.current = { x: t.clientX, y: t.clientY, dx: 0, on: false };
+        swipe.current = { x: t.clientX, y: t.clientY, dx: 0, on: false, armed: false };
         press.current = window.setTimeout(() => {
           held.current = true;
           onMenu();
@@ -139,9 +141,15 @@ function ChatRow({ room, onMenu }: { room: Room; onMenu: () => void }) {
         if (!sw.on) return;
         sw.dx = dx;
         const el = e.currentTarget;
+        const armed = Math.abs(dx) > 64;
         el.style.transition = 'none';
-        el.style.transform = `translateX(${Math.max(-96, Math.min(96, dx)) * 0.85}px)`;
-        el.dataset.swipe = dx < -64 ? 'left' : dx > 64 ? 'right' : '';
+        el.style.willChange = 'transform';
+        el.style.transform = `translate3d(${Math.sign(dx) * 118 * (1 - Math.exp(-Math.abs(dx) / 96))}px, 0, 0)`;
+        el.dataset.swipe = (dx < 0 ? 'left' : 'right') + (armed ? ' armed' : '');
+        if (armed !== sw.armed) {
+          sw.armed = armed;
+          if (armed) navigator.vibrate?.(8);
+        }
       }}
       onTouchEnd={(e) => {
         clearTimeout(press.current);
@@ -152,9 +160,11 @@ function ChatRow({ room, onMenu }: { room: Room; onMenu: () => void }) {
         held.current = true;
         setTimeout(() => (held.current = false), 350);
         const el = e.currentTarget;
-        el.style.transition = 'transform .2s ease-out';
+        el.style.transition = 'transform .34s cubic-bezier(.2, .9, .25, 1.12)';
         el.style.transform = '';
-        el.dataset.swipe = '';
+        el.style.willChange = '';
+        setTimeout(() => (el.dataset.swipe = ''), 340);
+        sw.armed = false;
         if (sw.dx < -64) void setArchived(room, !isArchived(room)).catch(() => {});
         else if (sw.dx > 64) {
           if (isMarkedUnread(room) || room.getUnreadNotificationCount() > 0) markRead(room);

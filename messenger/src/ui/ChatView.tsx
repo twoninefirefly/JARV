@@ -412,7 +412,7 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
 }) {
   const press = useRef<number>(0);
   // A drag to the right answers the message, the way thumbs expect it.
-  const drag = useRef({ x: 0, y: 0, dx: 0, on: false });
+  const drag = useRef({ x: 0, y: 0, dx: 0, on: false, armed: false });
   const canReply = Boolean(ev.getId()?.startsWith('$')) && !ev.status && !ev.isRedacted();
   // Two quick taps leave a heart.
   const tapped = useRef(0);
@@ -443,6 +443,8 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
       {picking && <span className={`pick ${selected ? 'on' : ''}`}><Icon.check /></span>}
       {group && !mine && <span className="msg-avatar">{last && <Avatar id={sender} name={senderName(room, sender)} mxc={room.getMember(sender)?.getMxcAvatarUrl()} size={28} />}</span>}
       <div className="msg-col">
+        <span className="pull-hint reply" aria-hidden="true"><Icon.reply /></span>
+        <span className="pull-hint info" aria-hidden="true"><Icon.info /></span>
         <div
           className={`bubble ${media ? 'media' : ''} ${isSticker ? 'sticker' : ''} ${deleted ? 'is-deleted' : ''}`}
           onContextMenu={(e) => {
@@ -454,7 +456,7 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
             if (picking) return;
             const t = e.touches[0];
             const { clientX, clientY } = t;
-            drag.current = { x: clientX, y: clientY, dx: 0, on: false };
+            drag.current = { x: clientX, y: clientY, dx: 0, on: false, armed: false };
             press.current = window.setTimeout(() => onMenu(clientX, clientY), 420);
           }}
           onTouchMove={(e) => {
@@ -467,9 +469,21 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
             if (!d.on && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.6) d.on = true;
             if (!d.on) return;
             d.dx = dx;
-            e.currentTarget.style.transition = 'none';
+            const el = e.currentTarget;
+            // The bubble follows the finger and gets heavier the further it goes, like a rubber band.
+            const move = Math.sign(dx) * 92 * (1 - Math.exp(-Math.abs(dx) / 82));
+            const armed = Math.abs(dx) > 58;
             // To the right: answer. To the left: when it was sent and read.
-            e.currentTarget.style.transform = `translateX(${Math.max(-84, Math.min(dx, 84)) * 0.8}px)`;
+            el.style.transition = 'none';
+            el.style.willChange = 'transform';
+            el.style.transform = `translate3d(${move}px, 0, 0)`;
+            const col = el.parentElement!;
+            col.style.setProperty('--pull', String(Math.min(1, Math.abs(dx) / 58)));
+            col.dataset.pull = dx > 0 ? (armed ? 'reply armed' : 'reply') : armed ? 'info armed' : 'info';
+            if (armed !== d.armed) {
+              d.armed = armed;
+              if (armed) navigator.vibrate?.(8);
+            }
           }}
           onTouchEnd={(e) => {
             clearTimeout(press.current);
@@ -480,8 +494,11 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
               tapped.current = now;
               return;
             }
-            e.currentTarget.style.transition = 'transform .18s ease-out';
+            e.currentTarget.style.transition = 'transform .32s cubic-bezier(.2, .9, .25, 1.15)';
             e.currentTarget.style.transform = '';
+            e.currentTarget.style.willChange = '';
+            delete e.currentTarget.parentElement!.dataset.pull;
+            d.armed = false;
             if (d.dx > 58) onReply();
             else if (d.dx < -58) onMenu(0, 0, true);
             d.dx = 0;

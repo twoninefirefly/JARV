@@ -32,7 +32,17 @@
 		reverse_proxy synapse:8008
 	}
 
-	# The admin interface is never reachable from the internet.
+	# One door only: making an invitation code. The server itself still
+	# demands the login of the account that runs it; nobody else gets through.
+	@invite {
+		method POST
+		path /_synapse/admin/v1/registration_tokens/new
+	}
+	handle @invite {
+		reverse_proxy synapse:8008
+	}
+
+	# The rest of the admin interface is never reachable from the internet.
 	handle /_synapse/* {
 		respond 404
 	}

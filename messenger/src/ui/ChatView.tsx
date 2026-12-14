@@ -458,7 +458,7 @@ function Message({ room, ev, mine, first, last, group, votes, picking, selected,
             const t = e.touches[0];
             const { clientX, clientY } = t;
             drag.current = { x: clientX, y: clientY, dx: 0, on: false, armed: false };
-            press.current = window.setTimeout(() => onMenu(clientX, clientY), 420);
+            press.current = window.setTimeout(() => (tick(), onMenu(clientX, clientY)), 420);
           }}
           onTouchMove={(e) => {
             const d = drag.current;

@@ -120,9 +120,11 @@ export function Sheet({ title, onClose, children, action }: { title: string; onC
 
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
-    <button role="switch" aria-checked={on} aria-label={label} className={`toggle ${on ? 'on' : ''}`} onClick={() => onChange(!on)}>
+    // A real switch lies invisibly on top: an iPhone answers its flip with a tick of its own.
+    <label className={`toggle ${on ? 'on' : ''}`} onClick={(e) => e.stopPropagation()}>
+      <input type="checkbox" role="switch" aria-checked={on} aria-label={label} checked={on} onChange={() => onChange(!on)} {...{ switch: '' }} />
       <i />
-    </button>
+    </label>
   );
 }
 

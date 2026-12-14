@@ -5,6 +5,7 @@ import { boot, openRoom } from './mx';
 import { applySkin } from './skin';
 import { applyBubble, applyEffects, applyTextSize, applyTheme } from './theme';
 import { applyBackdrop } from './backdrop';
+import { installHaptics } from './haptic';
 import './styles.css';
 
 applySkin();
@@ -13,6 +14,7 @@ applyTextSize();
 applyEffects();
 applyBubble();
 applyBackdrop();
+installHaptics();
 
 /** If a screen fails to draw, say so and offer a way back instead of a blank page. */
 class Safety extends Component<{ children: ReactNode }, { broken: boolean }> {

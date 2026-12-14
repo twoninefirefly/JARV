@@ -129,6 +129,7 @@ function ChatRow({ room, onMenu }: { room: Room; onMenu: () => void }) {
         swipe.current = { x: t.clientX, y: t.clientY, dx: 0, on: false, armed: false };
         press.current = window.setTimeout(() => {
           held.current = true;
+          tick();
           onMenu();
         }, 480);
       }}

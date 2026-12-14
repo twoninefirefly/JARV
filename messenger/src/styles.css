@@ -1505,3 +1505,8 @@ button, a, [role='button'], .row, .chip { -webkit-tap-highlight-color: transpare
 @media (prefers-reduced-motion: reduce) { .tour, .tour-card { animation: none; } }
 .peek { position: fixed; inset: 0; z-index: 95; overflow: auto; background: var(--bg); animation: tour-in 0.2s ease-out; }
 .sheet-body > .invite-qr ~ .secondary, .sheet-body > .invite-qr ~ .link { display: block; width: calc(100% - 32px); margin: 8px 16px 0; text-align: center; }
+.toggle { position: relative; display: block; cursor: pointer; }
+.toggle input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; appearance: none; -webkit-appearance: none; }
+.toggle:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.toggle input { z-index: 1; }
+.toggle i { pointer-events: none; }

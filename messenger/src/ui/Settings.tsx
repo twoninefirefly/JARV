@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { InviteSheet, Tutorial } from './Welcome';
+import { hapticsOn, hapticsPossible, setHaptics, tick } from '../haptic';
 import type { IMyDevice } from 'matrix-js-sdk';
 import { activityOf, app, bump, logout, me, mx, openNotes, refreshCallRelay, indexSize, saveSettings, searchEnabled, setSearch, useApp } from '../mx';
 import { updateVault, vault } from '../vault';
@@ -42,6 +43,7 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
   const [activityOpen, setActivityOpen] = useState(false);
   const [skins, setSkins] = useState(false);
   const [invite, setInvite] = useState(false);
+  const [felt, setFelt] = useState(hapticsOn);
   const [tour, setTour] = useState(false);
   const [backdrop, setBackdrop] = useState(false);
   const [qr, setQr] = useState(false);
@@ -156,6 +158,12 @@ export function Settings({ part }: { part: 'du' | 'app' }) {
               </button>
             ))}
           </div>
+        </div>
+
+        <h4 className="group-title">Fühlen</h4>
+        <div className="group">
+          <Row title="Vibrieren beim Tippen und Wischen" detail={hapticsPossible() ? 'Ein kurzes Ticken beim Wischen, Halten, Senden und Umschalten.' : 'Dieses Gerät gibt Webseiten kein Vibrieren frei.'} right={<Toggle label="Vibrieren beim Tippen und Wischen" on={felt} onChange={(v) => (setHaptics(v), setFelt(v))} />} />
+          <Row title="Ausprobieren" detail="Tippen. Spürst du nichts, ist am Handy die Vibration oder „Haptik“ ausgeschaltet oder das Gerät erlaubt es nicht." onClick={() => tick('strong')} />
         </div>
 
         <h4 className="group-title">Tempo</h4>
